@@ -1,0 +1,16 @@
+{
+  "stage": "D01",
+  "result": "D01 / RESULT\n再挑戦\n\n総売上 0 / 目標 30コイン。売却所で精算した金額です。\n\n0 コイン\nもう一度遊ぶ",
+  "score": 0,
+  "upgraded": false,
+  "failed": true,
+  "retryMs": 101.10179999999673,
+  "frames": 2684,
+  "p50": 16.69999999999709,
+  "p95": 16.80000000000291,
+  "peakFrames": 0,
+  "peakP50": null,
+  "peakP95": null,
+  "events": [],
+  "controls": []
+}

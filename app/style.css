@@ -1,0 +1,450 @@
+* {
+  box-sizing: border-box;
+}
+html {
+  color-scheme: dark;
+  background: #122523;
+}
+body {
+  margin: 0;
+  color: #f4f0d9;
+  font-family: Inter, "Yu Gothic UI", "Hiragino Sans", sans-serif;
+  background:
+    radial-gradient(ellipse at 75% -15%, #34574a 0, transparent 54%), #122523;
+  min-height: 100svh;
+}
+a,
+button {
+  color: inherit;
+  font: inherit;
+  touch-action: manipulation;
+}
+a {
+  text-decoration: none;
+}
+button {
+  background: #233a35;
+  border: 1px solid #486055;
+  border-radius: 8px;
+  padding: 9px 13px;
+  cursor: pointer;
+  font-weight: 700;
+}
+button:disabled {
+  opacity: 0.45;
+}
+.lobby {
+  max-width: 1180px;
+  margin: auto;
+  padding: 0 clamp(16px, 4vw, 54px) 50px;
+}
+.mast,
+.gameBar,
+.machineFoot,
+.head,
+.legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.mast {
+  height: 74px;
+  border-bottom: 1px solid #486157;
+}
+.mast > span:last-child {
+  font-size: 0.84rem;
+  color: #b7c8b8;
+}
+.brand,
+.kicker,
+.card small,
+.head small,
+.stageIntro small,
+.stages small,
+.dialog small {
+  font-family: "Arial Narrow", Arial, sans-serif;
+  letter-spacing: 0.11em;
+  font-weight: 800;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.95rem;
+}
+.brand i {
+  background: #ffc24e;
+  border-radius: 6px;
+  font-size: 22px;
+  color: #20352d;
+  font-style: normal;
+  padding: 0 5px;
+}
+.titleBlock {
+  padding: 38px 0 25px;
+}
+.kicker {
+  color: #e7b960;
+  font-size: 0.75rem;
+}
+.kicker i {
+  background: repeating-linear-gradient(
+    115deg,
+    #fbc059 0 4px,
+    transparent 4px 8px
+  );
+  width: 30px;
+  height: 9px;
+  display: inline-block;
+  margin-right: 9px;
+}
+.titleBlock h1 {
+  font-size: clamp(2rem, 4.3vw, 3.8rem);
+  letter-spacing: -0.064em;
+  margin: 7px 0;
+}
+.titleBlock h1 span {
+  color: #ffc059;
+}
+.titleBlock p,
+.stageIntro p {
+  margin: 6px 0;
+  color: #cad5c8;
+}
+.shelf {
+  display: grid;
+  grid-template-columns: 1.28fr 1fr 1fr;
+  gap: 17px;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #506459;
+  background: #233a33;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 5px 0 #0b1c19;
+  transition: transform 0.18s;
+}
+.card:hover {
+  transform: translateY(-3px);
+}
+.c0 {
+  grid-row: span 2;
+}
+.cover {
+  height: 154px;
+  position: relative;
+  overflow: hidden;
+  background: #415650;
+}
+.cover img,
+.stageIntro img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 49%;
+}
+.c0 .cover {
+  height: auto;
+  flex: 1;
+  min-height: 315px;
+}
+.cover span {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  padding: 4px 9px;
+  background: #142722e8;
+  color: #f9f5e7;
+  font-size: 0.78rem;
+  font-weight: 700;
+  border-radius: 4px;
+}
+.legend {
+  padding: 12px 15px;
+  background: linear-gradient(135deg, #2c453c, #20382f);
+}
+.legend small,
+.head small,
+.stageIntro small,
+.stages small {
+  font-size: 0.72rem;
+  color: var(--ink, #ffbf58);
+}
+.legend h2 {
+  font-size: 1.3rem;
+  margin: 2px 0;
+  letter-spacing: 0.015em;
+}
+.c0 h2 {
+  font-size: 1.75rem;
+}
+.legend b {
+  border: 1px solid #617467;
+  border-radius: 50%;
+  color: var(--ink);
+  width: 33px;
+  height: 33px;
+  display: grid;
+  place-items: center;
+  font-size: 0.75rem;
+}
+.back {
+  margin: 20px 0;
+}
+.stageIntro {
+  background: #253f36;
+  border: 1px solid #506459;
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 25px;
+}
+.stageIntro img {
+  width: 35%;
+  height: 230px;
+}
+.stageIntro h1 {
+  font-size: 2.2rem;
+  margin: 0.25em 0;
+}
+.stages {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-top: 18px;
+}
+.stages a {
+  border-radius: 10px;
+  background: #263e35;
+  border: 1px solid #53695b;
+  display: grid;
+  padding: 19px;
+  gap: 8px;
+}
+.stages strong {
+  font-size: 1.25rem;
+}
+.stages span {
+  color: #ccd8c9;
+  font-size: 0.84rem;
+}
+.cabinet {
+  width: min(100%, 470px);
+  margin: auto;
+  padding: max(4px, env(safe-area-inset-top)) 8px
+    max(8px, env(safe-area-inset-bottom));
+}
+.gameBar {
+  height: 44px;
+  gap: 6px;
+}
+.gameBar button,
+.machineFoot button {
+  background: transparent;
+  border: 0;
+  color: #dae1ce;
+  font-size: 0.8rem;
+}
+.gameBar .brand {
+  font-size: 0.7rem;
+  gap: 5px;
+}
+.gameBar .brand i {
+  font-size: 16px;
+}
+.machine {
+  border: 1px solid #5b7061;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #1c312b;
+}
+.head {
+  padding: 10px 15px;
+}
+.head h1 {
+  font-size: 1.35rem;
+  margin: 2px 0;
+}
+.head b {
+  font-size: 0.8rem;
+  color: #d6dec7;
+}
+.stat {
+  padding: 7px 12px;
+  background: #ede8ca;
+  color: #24382f;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  min-height: 32px;
+  font-size: 0.91rem;
+}
+.viewport {
+  position: relative;
+}
+.scene {
+  width: 100%;
+  height: clamp(340px, calc(100svh - 224px), 575px);
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  background: #293c38;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.scene canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.unitBadge {
+  position: absolute;
+  background: #173e33;
+  border: 2px solid #f5df9c;
+  border-radius: 12px;
+  padding: 1px 8px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.tools {
+  text-align: center;
+  padding: 8px;
+}
+.tools p {
+  margin: 0;
+  font-size: 0.87rem;
+  color: #f3dd9a;
+  font-weight: 700;
+}
+.tools button {
+  font-size: 0.82rem;
+  margin: 5px 2px 0;
+}
+.machineFoot {
+  border-top: 1px solid #40554a;
+  padding: 0 7px;
+}
+.veil {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #11231d96;
+}
+.dialog {
+  background: #213b31;
+  border: 1px solid #7b9077;
+  border-radius: 15px;
+  text-align: center;
+  box-shadow: 0 6px 22px #0a201b70;
+  width: 82%;
+  padding: 22px 18px;
+}
+.dialog small {
+  color: #f7c56d;
+}
+.dialog h2 {
+  font-size: 2rem;
+  margin: 6px;
+}
+.dialog p {
+  margin: 8px 0;
+}
+.dialog strong {
+  display: block;
+  font-size: 1.3rem;
+}
+.dialog button {
+  margin: 9px 4px 0;
+}
+.accent {
+  background: #ffbf55;
+  color: #29372a;
+  border-color: #f2b953;
+}
+.load {
+  padding: 25px;
+}
+@media (max-width: 700px) {
+  .mast {
+    height: 56px;
+  }
+  .mast > span:last-child {
+    font-size: 0.68rem;
+  }
+  .titleBlock {
+    padding: 23px 0 16px;
+  }
+  .shelf {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .c0 {
+    grid-row: auto;
+    grid-column: span 2;
+    display: grid;
+    grid-template-columns: 1.52fr 1fr;
+  }
+  .c0 .cover {
+    height: 180px;
+    min-height: 0;
+  }
+  .c0 .legend {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 14px;
+  }
+  .cover {
+    height: 125px;
+  }
+  .legend {
+    padding: 9px;
+  }
+  .legend h2 {
+    font-size: 1.1rem;
+  }
+  .legend small {
+    font-size: 0.59rem;
+  }
+  .legend b {
+    width: 26px;
+    height: 26px;
+  }
+  .cover span {
+    top: 7px;
+    left: 7px;
+    font-size: 0.67rem;
+  }
+  .stages {
+    grid-template-columns: 1fr;
+  }
+  .stages a {
+    grid-template-columns: 1fr 2fr auto;
+    align-items: center;
+    padding: 14px;
+  }
+  .stages strong {
+    font-size: 1rem;
+  }
+  .stageIntro {
+    gap: 12px;
+  }
+  .stageIntro img {
+    height: 160px;
+  }
+  .stageIntro h1 {
+    font-size: 1.5rem;
+  }
+  .stageIntro p {
+    font-size: 0.83rem;
+  }
+  .brand {
+    font-size: 0.82rem;
+  }
+}

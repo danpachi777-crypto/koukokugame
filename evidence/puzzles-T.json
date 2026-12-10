@@ -1,0 +1,54 @@
+[
+  {
+    "id": "T01",
+    "route": [
+      1,
+      3,
+      5
+    ],
+    "score": 1,
+    "extra": "現在 15 ・ 必要 17",
+    "retryMs": 8.599999994039536,
+    "frames": {
+      "samples": 222,
+      "median": 16.699999999999818,
+      "p95": 16.800000000000182
+    },
+    "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36"
+  },
+  {
+    "id": "T02",
+    "route": [
+      1,
+      3,
+      5
+    ],
+    "score": 1,
+    "extra": "",
+    "retryMs": 7.300000004470348,
+    "frames": {
+      "samples": 224,
+      "median": 16.699999999999818,
+      "p95": 16.800000000000182
+    },
+    "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36"
+  },
+  {
+    "id": "T03",
+    "route": [
+      2,
+      4,
+      5,
+      6
+    ],
+    "score": 1,
+    "extra": "",
+    "retryMs": 14.600000001490116,
+    "frames": {
+      "samples": 303,
+      "median": 16.69999999999891,
+      "p95": 16.80000000000109
+    },
+    "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36"
+  }
+]

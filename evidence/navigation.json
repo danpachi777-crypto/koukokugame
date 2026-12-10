@@ -1,0 +1,19 @@
+{
+  "viewport": [
+    360,
+    740
+  ],
+  "homeAndBack": [
+    "G",
+    "P",
+    "D",
+    "T",
+    "S"
+  ],
+  "touchCancel": "9 機　 ·　 残り 15 秒",
+  "blurResume": true,
+  "mutedOnReload": true,
+  "G03failure": "壁との接触で隊列が全滅",
+  "retry": 9,
+  "errors": []
+}
