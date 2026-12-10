@@ -1,0 +1,221 @@
+{
+  "method": "60 Hz simulation, steering sampled at 6 Hz; best time among 48 tested policies",
+  "stages": [
+    {
+      "id": "D04",
+      "goal": 75,
+      "sales": 75,
+      "seconds": 15.85,
+      "trips": 2,
+      "copperOnly": 80
+    },
+    {
+      "id": "D05",
+      "goal": 80,
+      "sales": 80,
+      "seconds": 16.85,
+      "trips": 2,
+      "copperOnly": 80
+    },
+    {
+      "id": "D06",
+      "goal": 85,
+      "sales": 90,
+      "seconds": 16.07,
+      "trips": 2,
+      "copperOnly": 90
+    },
+    {
+      "id": "D07",
+      "goal": 95,
+      "sales": 105,
+      "seconds": 17.78,
+      "trips": 2,
+      "copperOnly": 100
+    },
+    {
+      "id": "D08",
+      "goal": 100,
+      "sales": 100,
+      "seconds": 17.98,
+      "trips": 2,
+      "copperOnly": 100
+    },
+    {
+      "id": "D09",
+      "goal": 110,
+      "sales": 110,
+      "seconds": 17.53,
+      "trips": 2,
+      "copperOnly": 110
+    },
+    {
+      "id": "D10",
+      "goal": 120,
+      "sales": 125,
+      "seconds": 19.25,
+      "trips": 2,
+      "copperOnly": 120
+    },
+    {
+      "id": "D11",
+      "goal": 130,
+      "sales": 130,
+      "seconds": 19.77,
+      "trips": 3,
+      "copperOnly": 130
+    },
+    {
+      "id": "D12",
+      "goal": 140,
+      "sales": 140,
+      "seconds": 21.38,
+      "trips": 2,
+      "copperOnly": 140
+    },
+    {
+      "id": "D13",
+      "goal": 150,
+      "sales": 150,
+      "seconds": 22.77,
+      "trips": 2,
+      "copperOnly": 150
+    },
+    {
+      "id": "D14",
+      "goal": 160,
+      "sales": 160,
+      "seconds": 20.2,
+      "trips": 2,
+      "copperOnly": 165
+    },
+    {
+      "id": "D15",
+      "goal": 175,
+      "sales": 195,
+      "seconds": 24.6,
+      "trips": 2,
+      "copperOnly": 140
+    },
+    {
+      "id": "D16",
+      "goal": 190,
+      "sales": 210,
+      "seconds": 26.4,
+      "trips": 2,
+      "copperOnly": 140
+    },
+    {
+      "id": "D17",
+      "goal": 205,
+      "sales": 215,
+      "seconds": 23.47,
+      "trips": 2,
+      "copperOnly": 170
+    },
+    {
+      "id": "D18",
+      "goal": 220,
+      "sales": 220,
+      "seconds": 24.97,
+      "trips": 2,
+      "copperOnly": 150
+    },
+    {
+      "id": "D19",
+      "goal": 235,
+      "sales": 235,
+      "seconds": 27.98,
+      "trips": 3,
+      "copperOnly": 150
+    },
+    {
+      "id": "D20",
+      "goal": 250,
+      "sales": 265,
+      "seconds": 33.42,
+      "trips": 3,
+      "copperOnly": 160
+    },
+    {
+      "id": "D21",
+      "goal": 265,
+      "sales": 285,
+      "seconds": 32.75,
+      "trips": 3,
+      "copperOnly": 150
+    },
+    {
+      "id": "D22",
+      "goal": 280,
+      "sales": 310,
+      "seconds": 33.63,
+      "trips": 3,
+      "copperOnly": 140
+    },
+    {
+      "id": "D23",
+      "goal": 295,
+      "sales": 310,
+      "seconds": 34.92,
+      "trips": 3,
+      "copperOnly": 160
+    },
+    {
+      "id": "D24",
+      "goal": 310,
+      "sales": 325,
+      "seconds": 36.33,
+      "trips": 3,
+      "copperOnly": 150
+    },
+    {
+      "id": "D25",
+      "goal": 325,
+      "sales": 330,
+      "seconds": 37.92,
+      "trips": 3,
+      "copperOnly": 170
+    },
+    {
+      "id": "D26",
+      "goal": 340,
+      "sales": 360,
+      "seconds": 36.68,
+      "trips": 3,
+      "copperOnly": 150
+    },
+    {
+      "id": "D27",
+      "goal": 355,
+      "sales": 355,
+      "seconds": 34.28,
+      "trips": 3,
+      "copperOnly": 160
+    },
+    {
+      "id": "D28",
+      "goal": 370,
+      "sales": 380,
+      "seconds": 38.78,
+      "trips": 3,
+      "copperOnly": 160
+    },
+    {
+      "id": "D29",
+      "goal": 385,
+      "sales": 405,
+      "seconds": 39.2,
+      "trips": 3,
+      "copperOnly": 160
+    },
+    {
+      "id": "D30",
+      "goal": 400,
+      "sales": 430,
+      "seconds": 40.78,
+      "trips": 3,
+      "copperOnly": 150
+    }
+  ]
+}

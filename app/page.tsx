@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { games } from "../game/catalog";
+import { games, stageId, chapters } from "../game/catalog";
 import { mute, quiet, sound, unlock } from "../game/sound";
 import type { End, Scene, Panel } from "../game/api";
 
@@ -193,7 +193,9 @@ function Game({ id, go }: { id: string; go: (s: string) => void }) {
             </small>
             <h1>{game.name}</h1>
           </div>
-          <b>{game.levels[index]}</b>
+          <b>
+            {index + 1} / {game.levels.length}　{game.levels[index]}
+          </b>
         </div>
         <div className="stat">{stats || "準備中"}</div>
         <div className="viewport">
@@ -222,8 +224,13 @@ function Game({ id, go }: { id: string; go: (s: string) => void }) {
                     <button className="accent" onClick={restart}>
                       もう一度遊ぶ
                     </button>
-                    {result.win && index < 2 && (
-                      <button onClick={() => go(game.key + "0" + (index + 2))}>
+                    {result.win && index + 1 === game.levels.length && (
+                      <button onClick={() => go(game.key)}>
+                        最終面クリア · 面選択へ
+                      </button>
+                    )}
+                    {result.win && index + 1 < game.levels.length && (
+                      <button onClick={() => go(stageId(game.key, index + 2))}>
                         次の面へ
                       </button>
                     )}
@@ -301,7 +308,15 @@ export default function Home() {
     function sync() {
       const q = new URLSearchParams(location.search),
         v = q.get("stage") || q.get("game") || "";
-      setRoute(/^[GPDTS](0[1-3])?$/.test(v) ? v : "");
+      const game = games.find((g) => g.key === v[0]);
+      const n = Number(v.slice(1));
+      setRoute(
+        game &&
+          (v === game.key ||
+            (n >= 1 && n <= game.levels.length && stageId(game.key, n) === v))
+          ? v
+          : "",
+      );
       ready(true);
     }
     sync();
@@ -327,6 +342,11 @@ export default function Home() {
     );
   if (route.length === 3) return <Game key={route} id={route} go={go} />;
   const selected = games.find((g) => g.key === route);
+  const cleared =
+    selected?.levels.map(
+      (_, i) => read(stageId(selected.key, i + 1)) !== null,
+    ) ?? [];
+  const upcoming = cleared.indexOf(false);
   return (
     <main className="lobby">
       <header className="mast">
@@ -347,40 +367,71 @@ export default function Home() {
               <small>{selected.en}</small>
               <h1>{selected.name}</h1>
               <p>{selected.help}</p>
+              <p>
+                {cleared.filter(Boolean).length} / {selected.levels.length}{" "}
+                面クリア
+              </p>
+              {upcoming >= 0 && (
+                <button
+                  className="continue"
+                  onClick={() => go(stageId(selected.key, upcoming + 1))}
+                >
+                  {upcoming === 0
+                    ? "第1面を遊ぶ"
+                    : "第" + (upcoming + 1) + "面から遊ぶ"}
+                </button>
+              )}
             </div>
           </section>
-          <div className="stages">
-            {selected.levels.map((l, i) => {
-              const id = selected.key + "0" + (i + 1),
-                best = read(id);
-              return (
-                <a
-                  key={l}
-                  href={"?stage=" + id}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    go(id);
-                  }}
-                >
-                  <small>
-                    {id}　{["導入", "変化", "応用"][i]}
-                  </small>
-                  <strong>{l}</strong>
-                  <span>
-                    {best !== null
-                      ? "クリア済" +
-                        (["G", "D", "S"].includes(selected.key)
-                          ? " · " +
-                            best +
-                            ({ G: "機", D: "コイン", S: "手" }[selected.key] ||
-                              "")
-                          : "")
-                      : "プレイする"}
-                  </span>
-                </a>
-              );
-            })}
-          </div>
+          {chapters.map((name, c) => (
+            <details
+              key={selected.key + c}
+              open={c === Math.floor(Math.max(0, upcoming) / 6)}
+              className="chapter"
+            >
+              <summary>
+                <strong>
+                  第{c + 1}章　{name}
+                </strong>
+                <span>
+                  {c * 6 + 1}〜{c * 6 + 6}面　·　
+                  {cleared.slice(c * 6, c * 6 + 6).filter(Boolean).length}/6
+                </span>
+              </summary>
+              <div className="stages">
+                {selected.levels.slice(c * 6, c * 6 + 6).map((l, j) => {
+                  const i = c * 6 + j,
+                    id = stageId(selected.key, i + 1),
+                    best = read(id);
+                  return (
+                    <a
+                      key={l}
+                      href={"?stage=" + id}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        go(id);
+                      }}
+                    >
+                      <small>{id}</small>
+                      <strong>{l}</strong>
+                      <span>
+                        {best !== null
+                          ? "クリア済" +
+                            (["G", "D", "S"].includes(selected.key)
+                              ? " · " +
+                                best +
+                                ({ G: "機", D: "コイン", S: "手" }[
+                                  selected.key
+                                ] || "")
+                              : "")
+                          : "プレイする"}
+                      </span>
+                    </a>
+                  );
+                })}
+              </div>
+            </details>
+          ))}
         </>
       ) : (
         <>
@@ -391,7 +442,7 @@ export default function Home() {
             <h1>
               手のひらの<span>遊技工房</span>
             </h1>
-            <p>5つのゲーム、15のステージ。</p>
+            <p>5つのゲーム、各30面。全150ステージ。</p>
           </div>
           <div className="shelf">
             {games.map((g, i) => (

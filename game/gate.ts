@@ -211,8 +211,34 @@ export const mount: Mount = async (host, id, ui) => {
       );
       l.position.set(sign * 1.85, 2.53, 0);
       group.add(l);
+      if (g.splitUntil) {
+        const next = data.obstacles.find(
+          (o) => o.at === g.splitUntil && o.lane === sign,
+        );
+        if (next) {
+          const preview = label(
+            next.reward ? "救援 +" + next.reward : "損失 −" + next.loss,
+            next.reward ? "#155648" : "#713a31",
+            2.25,
+            0.74,
+          );
+          preview.position.set(sign * 1.85, 1.46, 0);
+          group.add(preview);
+        }
+      }
       block(group, sign * 1.85, 0.09, 0, 3.35, 0.04, 0.24, col);
     }
+    if (g.splitUntil)
+      block(
+        course,
+        0,
+        0.28,
+        (-(g.at + g.splitUntil) * data.speed) / 2,
+        0.15,
+        0.46,
+        (g.splitUntil - g.at) * data.speed,
+        0xd4a153,
+      );
     return group;
   });
   const obs = data.obstacles.map((o) => {
@@ -248,7 +274,8 @@ export const mount: Mount = async (host, id, ui) => {
     return { o, group, parts, hp: o.hp, done: false, hit: 0 };
   });
 
-  const bots = new T.InstancedMesh(source.geometry, source.material, 90);
+  const capacity = data.capacity ?? 90;
+  const bots = new T.InstancedMesh(source.geometry, source.material, capacity);
   bots.frustumCulled = false;
   scene.add(bots);
   const shadeCanvas = document.createElement("canvas");
@@ -266,11 +293,11 @@ export const mount: Mount = async (host, id, ui) => {
       transparent: true,
       depthWrite: false,
     }),
-    90,
+    capacity,
   );
   shade.frustumCulled = false;
   scene.add(shade);
-  const shots = new T.InstancedMesh(cube, mat(0xfbf2ad), 90);
+  const shots = new T.InstancedMesh(cube, mat(0xfbf2ad), capacity);
   shots.frustumCulled = false;
   scene.add(shots);
   const debris = new T.InstancedMesh(chip.geometry, chip.material, 128);
@@ -332,7 +359,8 @@ export const mount: Mount = async (host, id, ui) => {
       count +
         " 機　 ·　 残り " +
         Math.max(0, Math.ceil(data.duration - t)) +
-        " 秒",
+        " 秒" +
+        (data.target ? "　目標 " + data.target + " 機" : ""),
     );
     badge.textContent = count + " 機";
   }
@@ -400,7 +428,14 @@ export const mount: Mount = async (host, id, ui) => {
     }
     portals.forEach((p) => (p.visible = true));
     updateHUD();
-    ui.hint("左右にドラッグして進路を選ぶ");
+    ui.hint(
+      data.target
+        ? "増員と分岐先の救援・損失を見て進む"
+        : "左右にドラッグして進路を選ぶ",
+    );
+  }
+  function formationScale(n: number) {
+    return Math.min(1, Math.sqrt(48 / Math.max(1, n)));
   }
   function aligned(o: Obstacle) {
     return (
@@ -414,11 +449,14 @@ export const mount: Mount = async (host, id, ui) => {
     if (ended) return;
     t += dt;
     const laneLocked =
-      id === "G02" && lastGate > 0 && obs.some((e) => t < e.o.at);
+      (id === "G02" && lastGate > 0 && obs.some((e) => t < e.o.at)) ||
+      (lastGate > 0 && t < (data.gates[lastGate - 1].splitUntil ?? 0));
     const steer = laneLocked
       ? direction * Math.max(0.8, Math.abs(target))
       : target;
-    const halfWidth = (Math.ceil(Math.sqrt(count * 1.25)) - 1) * 0.235 + 0.34;
+    const halfWidth =
+      ((Math.ceil(Math.sqrt(count * 1.25)) - 1) * 0.235 + 0.34) *
+      formationScale(count);
     x = T.MathUtils.damp(
       x,
       T.MathUtils.clamp(steer, halfWidth - 3.72, 3.72 - halfWidth),
@@ -511,25 +549,42 @@ export const mount: Mount = async (host, id, ui) => {
     if (count <= 0 || t + 1e-7 >= data.duration) {
       ended = true;
       ui.end({
-        win: count > 0,
+        win: count >= (data.target ?? 1),
         score: count,
         reason:
           count > 0
-            ? "出口に " + count + " 機が到達"
+            ? count < (data.target ?? 1)
+              ? "到達 " +
+                count +
+                " 機。目標まであと " +
+                (data.target! - count) +
+                " 機"
+              : "出口に " + count + " 機が到達"
             : "壁との接触で隊列が全滅",
       });
     }
   }
   function draw() {
     course.position.z = t * data.speed;
+    if (data.target) {
+      // Skip distant fork meshes on the long tracks. The next two choices stay visible.
+      const horizon = 32 / data.speed;
+      portals.forEach((portal, i) => {
+        portal.visible = i >= lastGate && data.gates[i].at < t + horizon;
+      });
+      obs.forEach((e) => {
+        e.group.visible = !e.done && e.o.at < t + horizon;
+      });
+    }
     const cols = Math.ceil(Math.sqrt(count * 1.25));
+    const scale = formationScale(count);
     bots.count = shade.count = shots.count = count;
     for (let i = 0; i < count; i++) {
       const col = i % cols,
         row = Math.floor(i / cols),
         last = Math.min(cols, count - row * cols),
-        xx = x + (col - (last - 1) / 2) * 0.47,
-        zz = row * 0.49 - 0.2,
+        xx = x + (col - (last - 1) / 2) * 0.47 * scale,
+        zz = row * 0.49 * scale - 0.2,
         phase = t * 11 + i * 2.4;
       const s = i >= oldCount ? Math.min(1, 0.35 + (t - spawnTime) * 3) : 1;
       dummy.position.set(xx, 0.14 + Math.abs(Math.sin(phase)) * 0.033, zz);
@@ -538,12 +593,12 @@ export const mount: Mount = async (host, id, ui) => {
         Math.PI,
         0.035 * Math.cos(phase),
       );
-      dummy.scale.setScalar(0.88 * s);
+      dummy.scale.setScalar(0.88 * s * scale);
       dummy.updateMatrix();
       bots.setMatrixAt(i, dummy.matrix);
       dummy.position.set(xx, 0.135, zz);
       dummy.rotation.set(-Math.PI / 2, 0, 0);
-      dummy.scale.set(0.96, 0.78, 1);
+      dummy.scale.set(0.96 * scale, 0.78 * scale, 1);
       dummy.updateMatrix();
       shade.setMatrixAt(i, dummy.matrix);
       dummy.rotation.set(0, 0, 0);

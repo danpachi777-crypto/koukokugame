@@ -19,6 +19,11 @@ import {
   world,
 } from "./puzzle-data";
 import type { Board, Point, Pose, Pin, PinStage } from "./puzzle-data";
+import {
+  canDistribute,
+  resolveArrival,
+  type Arrival,
+} from "./pin-tower-levels";
 
 const W = 360,
   H = 444;
@@ -147,7 +152,7 @@ function route(stage: PinStage, pin: Pin) {
     point(start.x, start.y + 21),
     point(pinP.x, pinP.y - 15),
     point(pinP.x, pinP.y + 18),
-    point(dest.x, pinP.y + 50),
+    point(dest.x, Math.min(dest.y - 21, pinP.y + 50)),
     point(dest.x, dest.y - 8),
   ];
 }
@@ -190,6 +195,7 @@ function floor(v: Paint, x: number, y: number, w: number) {
     );
 }
 interface Flow {
+  arrival: Arrival;
   pin: Pin;
   time: number;
   water: boolean;
@@ -198,35 +204,48 @@ interface Flow {
 }
 function pins(id: string, ui: Panel) {
   const s = pinStages[id];
+  const capacity = s.charges ?? s.tanks.map(() => 1);
+  const demand = s.demand ?? s.lava.map(() => 1);
+  const markers = ["①", "②", "③"];
   let used = new Set<string>(),
     cooled = new Set<number>(),
-    empty = new Set<number>(),
+    waterLeft = [...capacity],
+    filled = demand.map(() => 0),
     queue: Pin[] = [],
     act: Flow | null = null,
     finish = false;
   function begin() {
     const pin = queue.shift();
     if (!pin || finish) return;
-    const water = !empty.has(pin.tank ?? 0);
+    const tank = pin.tank ?? 0;
+    const water = waterLeft[tank] > 0;
     act = {
       pin,
       time: 0,
       water,
+      arrival: resolveArrival(s, pin, filled),
       impact: false,
       fail: s.lava.findIndex((_, i) => !cooled.has(i)),
     };
-    if (pin.action !== "release" && water) empty.add(pin.tank ?? 0);
+    if (pin.action !== "release" && water) waterLeft[tank]--;
     ui.sound("click");
   }
   function reset() {
     used = new Set();
     cooled = new Set();
-    empty = new Set();
+    waterLeft = [...capacity];
+    filled = demand.map(() => 0);
     queue = [];
     act = null;
     finish = false;
     ui.stat("救助待機中");
-    ui.hint("ピンを抜いて、通路を冷やそう");
+    ui.hint(
+      s.upstream
+        ? "「①が先」なら、①を固めてから注水"
+        : s.charges
+          ? "各ピンは水1杯。番号の床に必要な量を送ろう"
+          : "ピンを抜いて、通路を冷やそう",
+    );
     ui.actions([]);
   }
   function input(p: Point) {
@@ -241,6 +260,16 @@ function pins(id: string, ui: Panel) {
       .sort((a, b) => d(a.p, p) - d(b.p, p));
     if (!hits.length) return;
     ui.start();
+    if (s.charges && hits[0].action !== "release") {
+      const tank = hits[0].tank ?? 0;
+      const reserved = queue.filter(
+        (pin) => pin.action !== "release" && pin.tank === tank,
+      ).length;
+      if (waterLeft[tank] <= reserved) {
+        ui.hint(String.fromCharCode(65 + tank) + "の水は使い切りました");
+        return;
+      }
+    }
     used.add(hits[0].key);
     queue.push(hits[0]);
     if (!act) begin();
@@ -269,11 +298,42 @@ function pins(id: string, ui: Panel) {
       f.impact = true;
       if (f.water) {
         ui.sound("splash");
-        if (f.pin.action === "cool") cooled.add(f.pin.target ?? 0);
+        if (f.arrival === "fill") {
+          const target = f.pin.target ?? 0;
+          if (++filled[target] === demand[target]) cooled.add(target);
+        }
       }
       ui.stat("固化 " + cooled.size + " / " + s.lava.length);
     }
     if (f.time > 1.85) {
+      if (s.charges && f.water && f.arrival !== "fill") {
+        finish = true;
+        const source = (s.upstream?.[f.pin.target ?? 0] ?? 1) - 1;
+        const reason =
+          f.arrival === "drain"
+            ? "排水口へ流れ、冷却水が1杯不足"
+            : f.arrival === "overflow"
+              ? "固まった床に水を使い、冷却水が1杯不足"
+              : markers[source] + "が高温のまま。水が途中で蒸発しました";
+        ui.end({ win: false, score: 0, reason });
+        return;
+      }
+      if (s.charges) {
+        const spent = new Set(used);
+        for (const waiting of queue) spent.delete(waiting.key);
+        if (!canDistribute(s, waterLeft, filled, spent)) {
+          finish = true;
+          const missing = demand
+            .map((amount, i) => (filled[i] < amount ? markers[i] : ""))
+            .join("");
+          ui.end({
+            win: false,
+            score: 0,
+            reason: missing + "への流路に必要な水が残っていません",
+          });
+          return;
+        }
+      }
       if (
         f.pin.action === "drain" &&
         f.water &&
@@ -320,11 +380,9 @@ function pins(id: string, ui: Panel) {
       const t = s.tanks[i],
         draining =
           act?.pin.action !== "release" && act?.pin.tank === i && act?.water;
-      const level = draining
-        ? 1 - clamp((act!.time - 0.22) / 0.92)
-        : empty.has(i)
-          ? 0
-          : 1;
+      const level =
+        (waterLeft[i] + (draining ? 1 - clamp((act!.time - 0.22) / 0.92) : 0)) /
+        capacity[i];
       v.box(t.x - 48, t.y - 39, 96, 78, 0x192429, 9);
       v.box(t.x - 44, t.y - 37, 88, 68, 0x567578, 7);
       v.box(t.x - 40, t.y - 34, 80, 61, 0x183b4a, 5);
@@ -343,6 +401,13 @@ function pins(id: string, ui: Panel) {
         );
       }
       for (const dx of [-42, 42]) v.dot(t.x + dx, t.y - 32, 2, 0xebc790);
+      if (s.charges)
+        v.txt(
+          String.fromCharCode(65 + i) + "  " + waterLeft[i] + "杯",
+          t.x,
+          t.y,
+          18,
+        );
     }
     const sorted = [...s.lava].sort((a, b) => a.x - b.x),
       lw = s.lava.length === 1 ? 68 : 53;
@@ -392,9 +457,30 @@ function pins(id: string, ui: Panel) {
         }
     }
     v.art("exit", s.exit.x, s.exit.y - 18, 49, 75);
+    if (s.demand)
+      s.lava.forEach((l, i) => {
+        v.box(l.x - 35, l.y + 33, 70, 22, 0x173333, 5);
+        v.txt(
+          markers[i] + " " + filled[i] + "/" + demand[i],
+          l.x,
+          l.y + 44,
+          16,
+          cooled.has(i) ? 0x9ff2d2 : 0xffd494,
+        );
+        const prior = s.upstream?.[i];
+        if (prior)
+          v.txt(
+            markers[prior - 1] + "が先",
+            l.x,
+            l.y + 67,
+            15,
+            cooled.has(prior - 1) ? 0x9ff2d2 : 0xffbf75,
+          );
+      });
     if (act && act.pin.action !== "release" && act.water) {
       const f = act,
-        ps = route(s, f.pin),
+        ps =
+          f.arrival === "steam" ? route(s, f.pin).slice(0, 4) : route(s, f.pin),
         head = clamp((f.time - 0.26) / 0.86),
         tail = clamp((f.time - 0.92) / 0.62);
       if (head > tail) {
@@ -443,9 +529,28 @@ function pins(id: string, ui: Panel) {
         v.box(x - 12, y + 2, 7, 26, 0x8d6540, 2, 1 - t);
         v.box(x - 9, y + 3, 2, 23, 0xe4af62, 1, 1 - t);
       }
-      v.art("pin", x, y, 74, 25, 0, 1 - t);
-      v.box(x - 13, y - 29, 26, 18, 0x243035, 5, 1 - t);
-      v.txt(pin.key, x, y - 21, 14, queued ? 0x92ffc3 : 0xffdf98);
+      const dry =
+        s.charges &&
+        pin.action !== "release" &&
+        !active &&
+        !queued &&
+        !waterLeft[pin.tank ?? 0];
+      v.art("pin", x, y, 74, 25, 0, (1 - t) * (dry ? 0.4 : 1));
+      const label =
+        s.charges && pin.action !== "release"
+          ? pin.key +
+            "→" +
+            (pin.action === "drain" ? "排水" : markers[pin.target ?? 0])
+          : pin.key;
+      const wide = label.length > 2 ? 55 : 30;
+      v.box(x - wide / 2, y - 29, wide, 18, 0x243035, 5, 1 - t);
+      v.txt(
+        label,
+        x,
+        y - 21,
+        14,
+        dry ? 0x9da5a3 : queued ? 0x92ffc3 : 0xffdf98,
+      );
     }
   }
   return { reset, input, step, draw };
@@ -537,8 +642,16 @@ function tower(id: string, ui: Panel) {
         y = H - ((j * 43 + now * ((j % 3) + 2)) % H);
       v.dot(x, y, 1.5, 0xe9af5f, 0.5);
     }
-    const rw = 100,
-      rh = id === "T03" ? 65 : 77;
+    const floorGap = Math.min(
+      ...rooms.flatMap((room) =>
+        room.next.map((j) => Math.abs(room.y - rooms[j].y)),
+      ),
+    );
+    const compact = Number(id.slice(1)) >= 4 && floorGap < 85;
+    const rw = compact ? 83 : 100;
+    const rh = id === "T03" ? 65 : compact ? Math.min(58, floorGap - 19) : 77;
+    const actorHeight = compact ? 29 : 38;
+    const labelY = compact ? 15 : 22;
     for (let i = 0; i < rooms.length; i++)
       for (const j of rooms[i].next) {
         const a = rooms[i],
@@ -588,8 +701,8 @@ function tower(id: string, ui: Panel) {
       if (boss) v.art("gate", room.x, room.y + 2, 46, rh * 0.79);
       if (on || boss) {
         for (const r of [22, 15, 8])
-          v.dot(room.x - 32, room.y + 6, r, 0xffaf42, 0.09);
-        v.art("lamp", room.x - 32, room.y + 4, 12, 23);
+          v.dot(room.x - rw * 0.32, room.y + 6, r, 0xffaf42, 0.09);
+        v.art("lamp", room.x - rw * 0.32, room.y + 4, 12, 23);
       }
       if (
         i > 0 &&
@@ -610,13 +723,13 @@ function tower(id: string, ui: Panel) {
           "enemy",
           room.x,
           room.y + 4,
-          31,
-          38,
+          actorHeight * 0.82,
+          actorHeight,
           0,
           1,
           boss ? 0xffbeaf : 0xffffff,
         );
-        v.txt(String(room.value), room.x, room.y - 22, 23);
+        v.txt(String(room.value), room.x, room.y - labelY, compact ? 20 : 23);
       }
     }
     let pos: Point = rooms[curr];
@@ -627,12 +740,18 @@ function tower(id: string, ui: Panel) {
       pos = blend(rooms[a.from], rooms[a.to], t);
       pos = point(pos.x, pos.y - Math.sin(Math.PI * t) * 8);
     }
-    v.art("hero", pos.x, pos.y + 4, 35, 43);
+    v.art("hero", pos.x, pos.y + 4, compact ? 26 : 35, compact ? 33 : 43);
     v.txt(
       String(power),
       pos.x,
-      pos.y - 24,
-      walk && walk.t > 0.85 && walk.t < 1.1 ? 29 : 24,
+      pos.y - labelY - 2,
+      walk && walk.t > 0.85 && walk.t < 1.1
+        ? compact
+          ? 24
+          : 29
+        : compact
+          ? 21
+          : 24,
       0x95ffcd,
     );
     if (walk?.hit && walk.won && walk.t < 0.91) {

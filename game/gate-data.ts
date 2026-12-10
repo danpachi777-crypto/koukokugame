@@ -1,5 +1,11 @@
+import { buildGateCampaign } from "./gate-campaign.ts";
 export type Choice = { symbol: "+" | "×"; value: number };
-export type Gate = { at: number; left: Choice; right: Choice };
+export type Gate = {
+  at: number;
+  left: Choice;
+  splitUntil?: number;
+  right: Choice;
+};
 export type Obstacle = {
   at: number;
   lane: -1 | 0 | 1;
@@ -10,6 +16,8 @@ export type Obstacle = {
   fixedLane?: boolean;
 };
 export type Track = {
+  target?: number;
+  capacity?: number;
   start: number;
   duration: number;
   speed: number;
@@ -22,6 +30,7 @@ const pair = (at: number, n: number): Gate => ({
   right: { symbol: "×", value: 2 },
 });
 export const tracks: Record<string, Track> = {
+  ...buildGateCampaign(),
   G01: {
     start: 6,
     duration: 15,

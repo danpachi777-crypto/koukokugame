@@ -1,0 +1,27 @@
+[
+  {
+    "id": "S04",
+    "moves": 4,
+    "viewport": "360x740",
+    "next": true
+  },
+  {
+    "id": "S09",
+    "moves": 6,
+    "viewport": "360x740",
+    "next": true
+  },
+  {
+    "id": "S29",
+    "moves": 11,
+    "viewport": "360x740",
+    "next": true,
+    "refastenChecked": true
+  },
+  {
+    "id": "S30",
+    "moves": 12,
+    "viewport": "360x740",
+    "next": false
+  }
+]

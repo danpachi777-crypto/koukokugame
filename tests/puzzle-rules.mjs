@@ -6,7 +6,10 @@ import {
   towerStages,
   visible,
 } from "../game/puzzle-data.ts";
-for (const [id, s] of Object.entries(screwStages)) {
+// Keep exhaustive breadth-first search on the tutorial boards. The larger
+// workshop blueprints have their proven input sequences in screw-campaign.mjs.
+for (const id of ["S01", "S02", "S03"]) {
+  const s = screwStages[id];
   const b = newBoard(s),
     queue = [[b, []]],
     seen = new Set();

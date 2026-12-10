@@ -19,7 +19,7 @@ try {
   await mkdir("evidence", { recursive: true });
   for (const k of ["G", "P", "D", "T", "S"]) {
     await page.locator('a[href="?game=' + k + '"]').click();
-    assert.equal(await page.locator(".stages a").count(), 3);
+    assert.equal(await page.locator(".stages a").count(), 30);
     await page.locator(".stages a").first().click();
     await page.waitForFunction(
       () =>

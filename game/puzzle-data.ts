@@ -1,5 +1,5 @@
 ﻿export type Point = { x: number; y: number };
-export type PinKey = "A" | "B" | "C" | "W1" | "W2" | "D" | "E";
+export type PinKey = string;
 export type Pin = {
   key: PinKey;
   p: Point;
@@ -8,6 +8,9 @@ export type Pin = {
   target?: number;
 };
 export interface PinStage {
+  charges?: number[];
+  demand?: number[];
+  upstream?: number[];
   tanks: Point[];
   lava: Point[];
   pins: Pin[];
@@ -91,6 +94,11 @@ export const towerStages: Record<string, Room[]> = {
     r(177, 51, 43),
   ],
 };
+import { expandedPins, expandTowers } from "./pin-tower-levels.ts";
+import { towerPlans } from "./tower-blueprints.ts";
+Object.assign(pinStages, expandedPins());
+Object.assign(towerStages, expandTowers(towerPlans));
+
 export interface PlateDef {
   at: Point;
   w: number;
@@ -165,6 +173,9 @@ export const screwStages: Record<string, ScrewStage> = {
     ],
   },
 };
+import { advancedScrewStages } from "./screw-levels.ts";
+Object.assign(screwStages, advancedScrewStages);
+
 export type Pose = { x: number; y: number; a: number; gone: boolean };
 export type Board = { occupied: number[]; poses: Pose[]; moves: number };
 export function newBoard(s: ScrewStage): Board {

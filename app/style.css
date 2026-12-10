@@ -448,3 +448,31 @@ button:disabled {
     font-size: 0.82rem;
   }
 }
+
+.chapter {
+  border: 1px solid #4b6558;
+  border-radius: 12px;
+  margin-top: 12px;
+  background: #1b312b;
+  padding: 0 12px;
+}
+.chapter summary {
+  cursor: pointer;
+  min-height: 52px;
+  align-content: center;
+  color: #f3e5bd;
+}
+.chapter summary span {
+  float: right;
+  font-size: 0.82rem;
+  color: #c0d2bf;
+  margin-top: 3px;
+}
+.chapter .stages {
+  margin: 0 0 12px;
+}
+.continue {
+  margin: 6px 0;
+  background: #edbb64;
+  color: #26372d;
+}

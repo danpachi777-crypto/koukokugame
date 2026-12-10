@@ -1,6 +1,10 @@
-export type Mineral = "copper" | "crystal";
+import {
+  advancedMines,
+  type MineLayout,
+  type Mineral,
+} from "./drill-levels.ts";
+export type { Mineral } from "./drill-levels.ts";
 export type Upgrade = "power" | "speed";
-type Deposit = [number, number, Mineral];
 
 export const mineSettings = {
   duration: 45,
@@ -19,11 +23,8 @@ export const mineSettings = {
   },
 };
 
-interface MineLayout {
-  target: number;
-  deposits: Deposit[];
-}
 export const mineLayouts: Record<string, MineLayout> = {
+  ...advancedMines,
   D01: {
     target: 30,
     deposits: [
