@@ -1,0 +1,19 @@
+{
+  "stage": "G27",
+  "viewport": [
+    360,
+    740
+  ],
+  "count": 218,
+  "normal": {
+    "n": 1464,
+    "median": 16.69999999999891,
+    "p95": 17
+  },
+  "lastGateThroughExit": {
+    "n": 360,
+    "median": 16.69999999999709,
+    "p95": 17.099999999998545
+  },
+  "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36"
+}

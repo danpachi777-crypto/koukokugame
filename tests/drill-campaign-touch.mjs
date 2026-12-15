@@ -20,6 +20,7 @@ export async function playRoute(id, layout, controls) {
       hasTouch: true,
     });
     const page = await ctx.newPage();
+    await page.routeWebSocket(/\/_next\/webpack-hmr/,()=>{});
     page.setDefaultTimeout(90000);
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
@@ -55,7 +56,11 @@ export async function playRoute(id, layout, controls) {
           trips.push([+m.time.toFixed(2), m.sales]);
           break;
         }
-        if (!sale && m.rocks[broken]) break;
+        // A planned trip back can itself cut a vein. Resume the next
+        // route leg on that cut, and do not wait for a second sale at an empty depot.
+        if (sale && !m.bag) break;
+        if (broken!==undefined && m.rocks[broken]) break;
+        if (!sale && (m.rocks[target] || m.bag>=6)) break;
         const dx = x - m.x,
           dz = z - m.z,
           len = Math.max(0.001, Math.hypot(dx, dz));

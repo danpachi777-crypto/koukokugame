@@ -111,7 +111,10 @@ function Game({ id, go }: { id: string; go: (s: string) => void }) {
       const dt = last ? (now - last) / 1000 : 0;
       last = now;
       if (mode.current === "play") {
-        if (dt > 0) times.push(dt * 1000);
+        if (dt > 0) {
+          times.push(dt * 1000);
+          scene.current?.quality?.(dt);
+        }
         acc += Math.min(dt, 0.25);
         while (acc >= 1 / 60 && mode.current === "play") {
           scene.current!.step(1 / 60);

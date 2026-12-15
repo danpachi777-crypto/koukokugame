@@ -147,7 +147,14 @@ def robot():
     for x in (-.133,.133):
         box("Eye",(x,-.268,.761),(.085,.016,.055),ice,.018)
         cyl("Temple",((1 if x>0 else -1)*.321,0,.771),.088,.049,white,'x')
-    box("Rear stripe",(0,.222,.78),(.408,.024,.072),white,.021)
+    # The camera follows from behind; keep the broad helmet panels legible at phone size.
+    box("Rear gasket",(0,.216,.78),(.49,.04,.159),navy,.04)
+    box("Nickel rear rail",(0,.24,.832),(.42,.034,.03),silver,.012)
+    for sign in (-1,1):
+        box("Raised shoulder rim",(sign*.31,.012,.608),(.16,.18,.032),white,.014)
+        box("Helmet flank",(sign*.235,.045,.919),(.10,.21,.05),blue,.022)
+        box("Tail light",(sign*.152,.241,.773),(.089,.032,.052),ice,.012)
+    box("Rear maker plate",(0,.243,.774),(.106,.028,.057),orange,.01)
     cyl("Aerial socket",(.234,.06,.923),.042,.067,navy)
     cyl("Aerial",(.234,.06,.98),.015,.095,silver)
     sphere("Aerial light",(.234,.06,1.031),(.038,.038,.038),orange)

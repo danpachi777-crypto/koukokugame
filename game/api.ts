@@ -12,6 +12,7 @@ export interface Panel {
 export interface Scene {
   step: (dt: number) => void;
   draw: (alpha: number) => void;
+  quality?: (frameSeconds: number) => void;
   reset: () => void;
   cancel: () => void;
   dispose: () => void;

@@ -16,6 +16,71 @@ export function quiet() {
 export function sound(kind: string) {
   if (muted || !ac || ac.state !== "running") return;
   const t = ac.currentTime;
+  if (kind === "drill-stall") {
+    if (t - lastShot < 0.14) return;
+    lastShot = t;
+    const motor = ac.createOscillator(),
+      gain = ac.createGain();
+    motor.type = "triangle";
+    motor.frequency.setValueAtTime(96, t);
+    motor.frequency.exponentialRampToValueAtTime(43, t + 0.11);
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(0.08, t + 0.014);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    motor.connect(gain);
+    gain.connect(ac.destination);
+    motor.start(t);
+    motor.stop(t + 0.122);
+    return;
+  }
+  if (
+    [
+      "wood",
+      "metal",
+      "knock-wood",
+      "knock-metal",
+      "settle-wood",
+      "settle-metal",
+    ].includes(kind)
+  ) {
+    const metal = kind.endsWith("metal"),
+      volume = kind.startsWith("settle-")
+        ? 0.2
+        : kind.startsWith("knock-")
+          ? 0.57
+          : 1;
+    // A wooden knock has a short low body. The steel plate carries a pair
+    // of inharmonic upper partials for a longer, audible tray ring.
+    const partials = metal
+      ? [
+          [260, 0.15, 0.06],
+          [785, 0.18, 0.033],
+          [1262, 0.12, 0.021],
+        ]
+      : [
+          [141, 0.073, 0.09],
+          [344, 0.038, 0.046],
+          [792, 0.018, 0.018],
+        ];
+    for (const [frequency, decay, gain] of partials) {
+      const tone = ac.createOscillator(),
+        envelope = ac.createGain();
+      tone.type = metal ? "sine" : "triangle";
+      tone.frequency.setValueAtTime(frequency, t);
+      tone.frequency.exponentialRampToValueAtTime(
+        frequency * (metal ? 0.978 : 0.72),
+        t + decay,
+      );
+      envelope.gain.setValueAtTime(0.0001, t);
+      envelope.gain.exponentialRampToValueAtTime(gain * volume, t + 0.002);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+      tone.connect(envelope);
+      envelope.connect(ac.destination);
+      tone.start(t);
+      tone.stop(t + decay + 0.002);
+    }
+    return;
+  }
   if (/shot|drill|mine/.test(kind)) {
     if (t - lastShot < 0.14) return;
     lastShot = t;

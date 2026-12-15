@@ -1,0 +1,10 @@
+{
+  "viewport": [
+    360,
+    740
+  ],
+  "firstMoveMs": 365,
+  "fallMs": 500,
+  "revealMs": 470,
+  "clock": "animation clock advanced equally at both origins"
+}

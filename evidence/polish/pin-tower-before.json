@@ -1,0 +1,46 @@
+{
+  "viewport": [
+    360,
+    740
+  ],
+  "clock": "controlled animation time, no FPS measurement",
+  "log": [
+    {
+      "id": "P01",
+      "mode": "film",
+      "events": [
+        {
+          "t": 0,
+          "kind": "click"
+        },
+        {
+          "t": 1.1166666666666676,
+          "kind": "splash"
+        },
+        {
+          "t": 1.866666666666665,
+          "kind": "click"
+        },
+        {
+          "t": 3.516666666666659,
+          "kind": "win"
+        }
+      ]
+    },
+    {
+      "id": "T01",
+      "mode": "film",
+      "events": [
+        {
+          "t": 0,
+          "kind": "click"
+        },
+        {
+          "t": 0.5166666666666666,
+          "kind": "gain"
+        }
+      ]
+    }
+  ],
+  "errors": []
+}

@@ -1,0 +1,137 @@
+[
+  {
+    "id": "G04",
+    "score": 24,
+    "target": 19
+  },
+  {
+    "id": "G05",
+    "score": 27,
+    "target": 24
+  },
+  {
+    "id": "G06",
+    "score": 35,
+    "target": 25
+  },
+  {
+    "id": "G07",
+    "score": 38,
+    "target": 27
+  },
+  {
+    "id": "G08",
+    "score": 42,
+    "target": 34
+  },
+  {
+    "id": "G09",
+    "score": 37,
+    "target": 29
+  },
+  {
+    "id": "G10",
+    "score": 37,
+    "target": 34
+  },
+  {
+    "id": "G11",
+    "score": 70,
+    "target": 49
+  },
+  {
+    "id": "G12",
+    "score": 63,
+    "target": 39
+  },
+  {
+    "id": "G13",
+    "score": 49,
+    "target": 41
+  },
+  {
+    "id": "G14",
+    "score": 49,
+    "target": 41
+  },
+  {
+    "id": "G15",
+    "score": 65,
+    "target": 48
+  },
+  {
+    "id": "G16",
+    "score": 60,
+    "target": 45
+  },
+  {
+    "id": "G17",
+    "score": 75,
+    "target": 48
+  },
+  {
+    "id": "G18",
+    "score": 60,
+    "target": 51
+  },
+  {
+    "id": "G19",
+    "score": 72,
+    "target": 56
+  },
+  {
+    "id": "G20",
+    "score": 77,
+    "target": 59
+  },
+  {
+    "id": "G21",
+    "score": 65,
+    "target": 55
+  },
+  {
+    "id": "G22",
+    "score": 138,
+    "target": 88
+  },
+  {
+    "id": "G23",
+    "score": 114,
+    "target": 88
+  },
+  {
+    "id": "G24",
+    "score": 86,
+    "target": 72
+  },
+  {
+    "id": "G25",
+    "score": 142,
+    "target": 98
+  },
+  {
+    "id": "G26",
+    "score": 96,
+    "target": 80
+  },
+  {
+    "id": "G27",
+    "score": 218,
+    "target": 142
+  },
+  {
+    "id": "G28",
+    "score": 201,
+    "target": 153
+  },
+  {
+    "id": "G29",
+    "score": 186,
+    "target": 146
+  },
+  {
+    "id": "G30",
+    "score": 158,
+    "target": 134
+  }
+]

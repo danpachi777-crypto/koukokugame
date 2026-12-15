@@ -12,6 +12,7 @@ export const mineSettings = {
   saleRadius: 1.18,
   drillReach: 0.87,
   collisionRadius: 0.8,
+  cutterClearance: 0.63,
   contactRadius: 0.69,
   speed: 1.85,
   respawn: 9,
@@ -91,7 +92,8 @@ export function newMine(id: string) {
 }
 export type Mine = ReturnType<typeof newMine>;
 export type MineEvent =
-  | { kind: "contact" | "break"; index: number }
+  | { kind: "contact"; index: number }
+  | { kind: "break"; index: number; slot: number }
   | { kind: "sale"; value: number; load: Mineral[] }
   | { kind: "end" };
 
@@ -109,6 +111,56 @@ export function purchase(mine: Mine, kind: Upgrade) {
 const clamp = (v: number, min: number, max: number) =>
   Math.min(max, Math.max(min, v));
 
+export type MinePose = Pick<Mine, "x" | "z" | "angle">;
+
+// Both fixed-step motion and subframe rendering follow this collision-tested sweep.
+export function sampleMinePose(
+  m: Mine,
+  axis: { x: number; z: number },
+  dt: number,
+  pose: MinePose,
+  atTime = m.time,
+) {
+  const s = mineSettings;
+  pose.x = m.x;
+  pose.z = m.z;
+  pose.angle = m.angle;
+  const len = Math.hypot(axis.x, axis.z);
+  if (len > 0.01) {
+    const heading = Math.atan2(axis.x, axis.z);
+    const diff = Math.atan2(
+      Math.sin(heading - m.angle),
+      Math.cos(heading - m.angle),
+    );
+    pose.angle = m.angle + clamp(diff, -dt * 9, dt * 9);
+    const speed = (s.speed * (1 + m.speed * 0.33) * dt) / Math.max(1, len);
+    let x = clamp(m.x + speed * axis.x, -s.bounds.x, s.bounds.x);
+    let z = clamp(m.z + speed * axis.z, -s.bounds.z, s.bounds.z);
+    for (const rock of m.rocks) {
+      if (rock.readyAt > atTime) continue;
+      const dx = x - rock.x,
+        dz = z - rock.z,
+        dist = Math.hypot(dx, dz);
+      if (dist === 0 || dist >= s.collisionRadius + s.cutterClearance) continue;
+      // The nose engages first. The side clearance still allows returning past a vein.
+      const facing = Math.max(
+        0,
+        -(dx * Math.sin(pose.angle) + dz * Math.cos(pose.angle)) / dist,
+      );
+      const clearance = rock.kind === "crystal" ? s.cutterClearance : 0.25;
+      const nose = s.collisionRadius + clearance * facing ** 3;
+      const oldDistance = Math.hypot(m.x - rock.x, m.z - rock.z);
+      const limit = Math.max(s.collisionRadius, Math.min(nose, oldDistance));
+      if (dist < limit) {
+        x = rock.x + (dx * limit) / dist;
+        z = rock.z + (dz * limit) / dist;
+      }
+    }
+    pose.x = clamp(x, -s.bounds.x, s.bounds.x);
+    pose.z = clamp(z, -s.bounds.z, s.bounds.z);
+  }
+}
+
 export function tickMine(
   m: Mine,
   axis: { x: number; z: number },
@@ -119,30 +171,7 @@ export function tickMine(
   if (m.time >= s.duration) return events;
   dt = Math.min(dt, s.duration - m.time);
   m.time = Math.min(s.duration, m.time + dt);
-  const len = Math.hypot(axis.x, axis.z);
-  if (len > 0.01) {
-    const heading = Math.atan2(axis.x, axis.z);
-    const diff = Math.atan2(
-      Math.sin(heading - m.angle),
-      Math.cos(heading - m.angle),
-    );
-    m.angle += clamp(diff, -dt * 9, dt * 9);
-    const speed = (s.speed * (1 + m.speed * 0.33) * dt) / Math.max(1, len);
-    let x = clamp(m.x + speed * axis.x, -s.bounds.x, s.bounds.x);
-    let z = clamp(m.z + speed * axis.z, -s.bounds.z, s.bounds.z);
-    for (const rock of m.rocks) {
-      if (rock.readyAt > m.time) continue;
-      const dx = x - rock.x,
-        dz = z - rock.z,
-        dist = Math.hypot(dx, dz);
-      if (dist > 0 && dist < s.collisionRadius) {
-        x = rock.x + (dx * s.collisionRadius) / dist;
-        z = rock.z + (dz * s.collisionRadius) / dist;
-      }
-    }
-    m.x = clamp(x, -s.bounds.x, s.bounds.x);
-    m.z = clamp(z, -s.bounds.z, s.bounds.z);
-  }
+  sampleMinePose(m, axis, dt, m);
   const bladeX = m.x + s.drillReach * Math.sin(m.angle);
   const bladeZ = m.z + s.drillReach * Math.cos(m.angle);
   m.rocks.forEach((rock, index) => {
@@ -154,7 +183,7 @@ export function tickMine(
     m.bag.push(rock.kind);
     rock.damage = 0;
     rock.readyAt = m.time + s.respawn;
-    events.push({ kind: "break", index });
+    events.push({ kind: "break", index, slot: m.bag.length - 1 });
   });
   if (
     m.bag.length &&

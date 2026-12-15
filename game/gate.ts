@@ -1,5 +1,6 @@
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { createRenderQuality } from "./render-quality";
 import { tracks, through, type Obstacle } from "./gate-data";
 import type { Mount } from "./api";
 
@@ -73,6 +74,11 @@ export const mount: Mount = async (host, id, ui) => {
   const sun = new T.DirectionalLight(0xffdfaa, 3);
   sun.position.set(-6, 12, 6);
   scene.add(sun);
+  const rim = new T.DirectionalLight(0xb1e8f7, 1.6);
+  rim.position.set(2, 4, -5);
+  scene.add(rim);
+  const detailScenery: T.Object3D[] = [];
+  const labelSprites: T.Sprite[] = [];
   const course = new T.Group();
   scene.add(course);
   const mats = new Map<number, T.MeshStandardMaterial>();
@@ -127,7 +133,15 @@ export const mount: Mount = async (host, id, ui) => {
     tex.colorSpace = T.SRGBColorSpace;
     const m = new T.SpriteMaterial({ map: tex, fog: false });
     const sprite = new T.Sprite(m);
+    const image = new Image();
+    image.src = can.toDataURL();
+    image.alt = "";
+    image.setAttribute("aria-hidden", "true");
+    image.style.cssText =
+      "position:absolute;pointer-events:none;transform:translate(-50%,-50%);display:none";
+    sprite.userData.overlay = image;
     sprite.scale.set(w, h, 1);
+    labelSprites.push(sprite);
     return sprite;
   }
   // Static scenery uses shared instances, including sleepers and distant workshops.
@@ -147,6 +161,35 @@ export const mount: Mount = async (host, id, ui) => {
     }
     tile(0xf3ecd7, 0, 0.078, -n, 0.07, 0.02, 0.7);
   }
+  // Low contrast at the horizon keeps the gates in the foreground.
+  const finishZ = -data.duration * data.speed;
+  for (const side of [-1, 1]) {
+    tile(0x304b50, side * 3.96, 1.47, finishZ, 0.5, 3, 0.65);
+    tile(0xca9952, side * 3.96, 2.85, finishZ, 0.68, 0.34, 0.83);
+    tile(0x91cfc0, side * 3.96, 1.7, finishZ + 0.37, 0.17, 1.55, 0.12);
+    for (let j = 0; j < 4; j++) {
+      tile(
+        0x647d80,
+        side * (5.6 + j * 0.8),
+        -0.7,
+        finishZ - j * 4,
+        2.2,
+        6.2,
+        0.65,
+      );
+      tile(
+        0x536f70,
+        side * (5.6 + j * 0.8),
+        2.5,
+        finishZ - j * 4,
+        2.4,
+        0.22,
+        0.85,
+      );
+    }
+  }
+  tile(0x3f595b, 0, 3.2, finishZ, 8.4, 0.36, 0.58);
+  tile(0xe6ba65, 0, 3.44, finishZ, 8.1, 0.12, 0.55);
   for (let n = 0; n < 54; n += 4)
     for (const side of [-1, 1]) {
       const h = 1 + ((n * 7 + side + 2) % 6);
@@ -189,6 +232,8 @@ export const mount: Mount = async (host, id, ui) => {
       o.setMatrixAt(i, dummy.matrix);
     });
     course.add(o);
+    if ([0x627d82, 0x506973, 0x437a83, 0x476a6a, 0x5b777a].includes(color))
+      detailScenery.push(o);
   }
   const portals = data.gates.map((g) => {
     const group = new T.Group();
@@ -271,7 +316,26 @@ export const mount: Mount = async (host, id, ui) => {
     );
     l.position.y = rows * 0.65 + 0.35;
     group.add(l);
-    return { o, group, parts, hp: o.hp, done: false, hit: 0 };
+    if (o.kind === "wall" && o.lane === 0) {
+      // The breakable span has permanent, chipped jambs just outside the driving envelope.
+      for (const side of [-1, 1])
+        for (let row = 0; row < 3; row++) {
+          const end = brick.clone();
+          end.scale.set(0.72 - row * 0.1, 1.22, 1.15);
+          end.position.set(side * (3.88 + row * 0.04), 0.12 + row * 0.65, 0);
+          group.add(end);
+        }
+    }
+    return {
+      o,
+      group,
+      parts,
+      label: l,
+      hp: o.hp,
+      done: false,
+      hit: 0,
+      breached: false,
+    };
   });
 
   const capacity = data.capacity ?? 90;
@@ -282,7 +346,8 @@ export const mount: Mount = async (host, id, ui) => {
   shadeCanvas.width = shadeCanvas.height = 64;
   const ctx = shadeCanvas.getContext("2d")!,
     grad = ctx.createRadialGradient(32, 32, 1, 32, 32, 32);
-  grad.addColorStop(0, "rgba(27,42,41,.65)");
+  grad.addColorStop(0, "rgba(17,31,33,.83)");
+  grad.addColorStop(0.42, "rgba(24,40,42,.49)");
   grad.addColorStop(1, "rgba(27,42,41,0)");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 64, 64);
@@ -297,12 +362,33 @@ export const mount: Mount = async (host, id, ui) => {
   );
   shade.frustumCulled = false;
   scene.add(shade);
-  const shots = new T.InstancedMesh(cube, mat(0xfbf2ad), capacity);
+  const shots = new T.InstancedMesh(
+    cube,
+    new T.MeshBasicMaterial({ color: 0xffe288 }),
+    16,
+  );
   shots.frustumCulled = false;
   scene.add(shots);
   const debris = new T.InstancedMesh(chip.geometry, chip.material, 128);
   debris.frustumCulled = false;
   scene.add(debris);
+  type Barricade = (typeof obs)[number];
+  type Volley = {
+    launch: number;
+    arrival: number;
+    target: Barricade | undefined;
+    damage: number;
+    streams: { from: T.Vector3; to: T.Vector3; delay: number }[];
+  };
+  const flight = 0.15,
+    volleys: Volley[] = [];
+  let prevX = 0,
+    prevTime = 0,
+    rich = true;
+  const previousSlots: T.Vector2[] = [];
+  const directionVector = new T.Vector3(),
+    forward = new T.Vector3(0, 0, 1),
+    projected = new T.Vector3();
   type Chip = {
     x: number;
     y: number;
@@ -321,7 +407,7 @@ export const mount: Mount = async (host, id, ui) => {
     lastGate = 0,
     oldCount = 0,
     spawnTime = 0,
-    shotClock = 0,
+    nextArrival = 0.22,
     pid: number | null = null,
     startX = 0,
     origin = 0,
@@ -338,12 +424,13 @@ export const mount: Mount = async (host, id, ui) => {
     noticeUntil = t + 1.25;
     ui.hint(s);
   };
-  function burst(xx: number, zz: number, n: number) {
+  function burst(xx: number, zz: number, n: number, height = 0.55) {
+    if (!rich) n = Math.ceil(n * 0.45);
     for (let i = 0; i < n; i++) {
       const a = i * 2.399 + t;
       chips.push({
         x: xx + Math.cos(a) * 0.4,
-        y: 0.5 + (i % 3) * 0.3,
+        y: height + (i % 3) * 0.12,
         z: zz,
         vx: Math.cos(a) * (1 + (i % 4)),
         vy: 2 + (i % 5),
@@ -362,7 +449,7 @@ export const mount: Mount = async (host, id, ui) => {
         " 秒" +
         (data.target ? "　目標 " + data.target + " 機" : ""),
     );
-    badge.textContent = count + " 機";
+    if (badge.textContent !== count + " 機") badge.textContent = count + " 機";
   }
   function resize() {
     renderer.setSize(host.clientWidth, host.clientHeight, false);
@@ -408,12 +495,15 @@ export const mount: Mount = async (host, id, ui) => {
   function reset() {
     t = 0;
     count = data.start;
-    target = x = -0.9;
+    target = prevX = x = -0.9;
+    prevTime = 0;
+    volleys.length = 0;
+    previousSlots.length = 0;
     direction = -1;
     lastGate = 0;
     oldCount = count;
     spawnTime = -1;
-    shotClock = 0;
+    nextArrival = 0.22;
     chips = [];
     notice = "";
     noticeUntil = 0;
@@ -423,7 +513,9 @@ export const mount: Mount = async (host, id, ui) => {
       e.done = false;
       e.hit = 0;
       e.hp = e.o.hp;
+      e.breached = false;
       e.group.visible = true;
+      e.label.visible = true;
       e.parts.forEach((p) => (p.visible = true));
     }
     portals.forEach((p) => (p.visible = true));
@@ -445,8 +537,126 @@ export const mount: Mount = async (host, id, ui) => {
         : Math.abs(x - o.lane * 1.95) < 1.12 + Math.min(count, 28) * 0.018)
     );
   }
+  function slot(i: number, n: number) {
+    const cols = Math.ceil(Math.sqrt(n * 1.25)),
+      row = Math.floor(i / cols),
+      last = Math.min(cols, n - row * cols);
+    const scale = formationScale(n);
+    return new T.Vector2(
+      ((i % cols) - (last - 1) / 2) * 0.47 * scale,
+      row * 0.49 * scale - 0.2,
+    );
+  }
+  function recruit(n: number) {
+    previousSlots.length = 0;
+    for (let i = 0; i < count; i++) previousSlots.push(slot(i, count));
+    oldCount = count;
+    count = n;
+    spawnTime = t;
+  }
+  function finishObstacle(e: Barricade, opening?: number) {
+    e.done = true;
+    e.label.visible = false;
+
+    const fullWall = e.o.kind === "wall" && e.o.lane === 0;
+    e.breached = fullWall && opening !== undefined;
+    const width =
+      ((Math.ceil(Math.sqrt(count * 1.25)) - 1) * 0.235 + 0.38) *
+        formationScale(count) +
+      0.55;
+    for (const part of e.parts)
+      if (
+        opening === undefined ||
+        !e.breached ||
+        Math.abs(part.position.x - opening) < width
+      )
+        part.visible = false;
+    e.group.visible = fullWall;
+  }
+  function launchVolley(arrival: number) {
+    const e = obs.find(
+      (v) =>
+        !v.done && arrival < v.o.at && v.o.at - arrival < 1.85 && aligned(v.o),
+    );
+    const lanes = Math.min(count, Math.ceil(Math.sqrt(count * 1.25)));
+    const launch = t;
+    const contact = e?.parts
+      .filter((p) => p.visible)
+      .reduce<T.Mesh | undefined>((best, p) => {
+        const px = x - e.group.position.x;
+        const py = 0.55 + (e.hit % 3) * 0.37;
+        const distance = (m: T.Mesh) =>
+          (m.position.x - px) ** 2 + (m.position.y - py) ** 2 * 0.68;
+        return !best || distance(p) < distance(best) ? p : best;
+      }, undefined);
+    const countShots = Math.min(lanes, rich ? 5 : 3),
+      streams: Volley["streams"] = [];
+    for (let j = 0; j < countShots; j++) {
+      const idx = Math.round((j * (lanes - 1)) / Math.max(1, countShots - 1));
+      const row = j % 2 === 1 && idx + lanes < count ? 1 : 0;
+      const src = slot(idx + row * lanes, count);
+      const from = new T.Vector3(
+        x + src.x,
+        0.58,
+        src.y - 0.26 - launch * data.speed,
+      );
+      const to =
+        contact && e
+          ? new T.Vector3(
+              e.group.position.x +
+                contact.position.x +
+                (j ? ((j % 3) - 1) * 0.12 : 0),
+              contact.position.y + 0.28,
+              e.group.position.z + 0.34,
+            )
+          : from.clone().add(new T.Vector3(0, 0.02, -4.8));
+      streams.push({ from, to, delay: row * 0.027 + j * 0.003 });
+    }
+    volleys.push({
+      launch,
+      arrival,
+      target: e,
+      damage: Math.max(1, Math.floor(count / 4)),
+      streams,
+    });
+  }
+  function landVolley(v: Volley) {
+    const e = v.target;
+    if (!e || e.done || !v.streams.length) return;
+    const hit = v.streams[0].to;
+    e.hp -= v.damage;
+    e.hit++;
+    const visible = Math.ceil((e.parts.length * Math.max(0, e.hp)) / e.o.hp);
+    const live = e.parts.filter((p) => p.visible);
+    const distance = (p: T.Mesh) =>
+      (p.position.x + e.group.position.x - hit.x) ** 2 +
+      (p.position.y + 0.28 - hit.y) ** 2;
+    const fraction = e.o.kind === "wall" && e.o.lane === 0 ? 0.48 : 1;
+    const missing = Math.ceil((e.parts.length - visible) * fraction);
+    live
+      .sort((a, b) => distance(a) - distance(b))
+      .slice(0, Math.max(0, missing - (e.parts.length - live.length)))
+      .forEach((p) => {
+        p.visible = false;
+      });
+    const z = hit.z + t * data.speed;
+    burst(hit.x, z, 5, hit.y);
+    ui.sound("shot");
+    if (e.hp <= 0) {
+      finishObstacle(e, x);
+      burst(hit.x, z, 36, hit.y);
+      ui.sound("break");
+      if (e.o.reward) {
+        recruit(count + e.o.reward);
+        ui.sound("rescue");
+        feedback("救援 +" + e.o.reward);
+      } else feedback("壁を突破！");
+    }
+  }
   function step(dt: number) {
     if (ended) return;
+    prevTime = t;
+    prevX = x;
     t += dt;
     const laneLocked =
       (id === "G02" && lastGate > 0 && obs.some((e) => t < e.o.at)) ||
@@ -467,56 +677,22 @@ export const mount: Mount = async (host, id, ui) => {
     if (g && t >= g.at) {
       direction = x < 0 ? -1 : 1;
       const c = direction < 0 ? g.left : g.right;
-      oldCount = count;
-      count = through(count, c);
+      recruit(through(count, c));
       spawnTime = t;
       portals[lastGate++].visible = false;
       ui.sound("gain");
       feedback(c.symbol + c.value + "　→　" + count + " 機");
     }
-    shotClock += dt;
-    if (shotClock >= 0.22) {
-      shotClock -= 0.22;
-      const e = obs.find(
-        (e) => !e.done && t < e.o.at && e.o.at - t < 1.85 && aligned(e.o),
-      );
-      if (e) {
-        const damage = Math.max(1, Math.floor(count / 4));
-        e.hp -= damage;
-        e.hit++;
-        const visible = Math.ceil(
-          (e.parts.length * Math.max(0, e.hp)) / e.o.hp,
-        );
-        const sorted = e.parts
-          .slice()
-          .sort(
-            (a, b) =>
-              Math.abs(a.position.x + e.group.position.x - x) -
-              Math.abs(b.position.x + e.group.position.x - x),
-          );
-        sorted
-          .slice(0, sorted.length - visible)
-          .forEach((p) => (p.visible = false));
-        burst(x, (t - e.o.at) * data.speed, 5);
-        ui.sound("shot");
-        if (e.hp <= 0) {
-          e.done = true;
-          e.group.visible = false;
-          burst(e.group.position.x, (t - e.o.at) * data.speed, 36);
-          ui.sound("break");
-          if (e.o.reward) {
-            oldCount = count;
-            count += e.o.reward;
-            spawnTime = t;
-            feedback("救援 +" + e.o.reward);
-          } else feedback("壁を突破！");
-        }
-      }
+    if (t + flight >= nextArrival - 1e-8) {
+      launchVolley(nextArrival);
+      nextArrival += 0.22;
     }
+    while (volleys.length && volleys[0].arrival <= t + 1e-8)
+      landVolley(volleys.shift()!);
     for (const e of obs) {
       if (!e.done && t >= e.o.at) {
         e.done = true;
-        e.group.visible = false;
+        finishObstacle(e);
         if (aligned(e.o) && e.o.loss) {
           const loss =
             e.o.fixedLane || e.o.kind === "rail"
@@ -528,6 +704,15 @@ export const mount: Mount = async (host, id, ui) => {
           feedback("壁に接触　−" + loss + " 機");
         }
       }
+    }
+    for (const e of obs) {
+      const span = (t - e.o.at) * data.speed;
+      if (!e.breached || span < -0.55 || span > 3.8) continue;
+      for (const part of e.parts)
+        if (part.visible && Math.abs(part.position.x - x) < halfWidth + 0.4) {
+          part.visible = false;
+          burst(part.position.x, span, 4, part.position.y + 0.28);
+        }
     }
     chips.forEach((c) => {
       c.life -= dt;
@@ -564,8 +749,24 @@ export const mount: Mount = async (host, id, ui) => {
       });
     }
   }
-  function draw() {
-    course.position.z = t * data.speed;
+  const quality = createRenderQuality((high, ratio) => {
+    rich = high;
+    host.dataset.quality = high ? "high" : "reduced";
+    renderer.setPixelRatio(ratio);
+    detailScenery.forEach((o) => (o.visible = high));
+    for (const sprite of labelSprites) {
+      const img = sprite.userData.overlay as HTMLImageElement;
+      if (high) img.remove();
+      else if (!img.isConnected) host.append(img);
+      sprite.material.opacity = high ? 1 : 0;
+    }
+    resize();
+  });
+  function draw(alpha = 1) {
+    alpha = T.MathUtils.clamp(alpha, 0, 1);
+    const displayTime = T.MathUtils.lerp(prevTime, t, alpha),
+      displayX = T.MathUtils.lerp(prevX, x, alpha);
+    course.position.z = displayTime * data.speed;
     if (data.target) {
       // Skip distant fork meshes on the long tracks. The next two choices stay visible.
       const horizon = 32 / data.speed;
@@ -573,19 +774,39 @@ export const mount: Mount = async (host, id, ui) => {
         portal.visible = i >= lastGate && data.gates[i].at < t + horizon;
       });
       obs.forEach((e) => {
-        e.group.visible = !e.done && e.o.at < t + horizon;
+        e.group.visible =
+          (!e.done || (e.o.kind === "wall" && e.o.lane === 0)) &&
+          e.o.at < t + horizon &&
+          e.o.at > t - 4;
       });
     }
     const cols = Math.ceil(Math.sqrt(count * 1.25));
     const scale = formationScale(count);
-    bots.count = shade.count = shots.count = count;
+    bots.count = shade.count = count;
     for (let i = 0; i < count; i++) {
       const col = i % cols,
         row = Math.floor(i / cols),
         last = Math.min(cols, count - row * cols),
-        xx = x + (col - (last - 1) / 2) * 0.47 * scale,
-        zz = row * 0.49 * scale - 0.2,
-        phase = t * 11 + i * 2.4;
+        phase = displayTime * 11 + i * 2.4;
+      let dx = (col - (last - 1) / 2) * 0.47 * scale,
+        zz = row * 0.49 * scale - 0.2;
+      const joining = T.MathUtils.smoothstep(displayTime - spawnTime, 0, 0.36);
+      if (joining < 1) {
+        const start = previousSlots[i];
+        const side = dx === 0 ? (i % 2 ? 1 : -1) : Math.sign(dx);
+        dx = T.MathUtils.lerp(
+          start?.x ??
+            T.MathUtils.clamp(
+              dx + side * 0.9,
+              -3.52 - displayX,
+              3.52 - displayX,
+            ),
+          dx,
+          joining,
+        );
+        zz = T.MathUtils.lerp(start?.y ?? zz + 0.48, zz, joining);
+      }
+      const xx = displayX + dx;
       const s = i >= oldCount ? Math.min(1, 0.35 + (t - spawnTime) * 3) : 1;
       dummy.position.set(xx, 0.14 + Math.abs(Math.sin(phase)) * 0.033, zz);
       dummy.rotation.set(
@@ -601,14 +822,27 @@ export const mount: Mount = async (host, id, ui) => {
       dummy.scale.set(0.96 * scale, 0.78 * scale, 1);
       dummy.updateMatrix();
       shade.setMatrixAt(i, dummy.matrix);
-      dummy.rotation.set(0, 0, 0);
-      dummy.position.set(xx, 0.43, zz - ((t * 12 + i * 0.42) % 5));
-      dummy.scale.set(0.042, 0.042, 0.27);
-      dummy.updateMatrix();
-      shots.setMatrixAt(i, dummy.matrix);
     }
+    shots.count = 0;
+    for (const v of volleys)
+      for (const ray of v.streams) {
+        const start = v.launch + ray.delay;
+        if (displayTime < start) continue;
+        const f = T.MathUtils.clamp(
+          (displayTime - start) / (v.arrival - start),
+          0,
+          1,
+        );
+        dummy.position.lerpVectors(ray.from, ray.to, f);
+        dummy.position.z += course.position.z;
+        directionVector.subVectors(ray.to, ray.from).normalize();
+        dummy.quaternion.setFromUnitVectors(forward, directionVector);
+        dummy.scale.set(0.058, 0.058, 0.34);
+        dummy.updateMatrix();
+        shots.setMatrixAt(shots.count++, dummy.matrix);
+      }
     for (const m of [bots, shade, shots]) m.instanceMatrix.needsUpdate = true;
-    guide.position.set(x, 0.14, -3);
+    guide.position.set(displayX, 0.14, -3);
     guide.visible = lastGate < data.gates.length;
     debris.count = chips.length;
     chips.forEach((c, i) => {
@@ -619,7 +853,36 @@ export const mount: Mount = async (host, id, ui) => {
       debris.setMatrixAt(i, dummy.matrix);
     });
     debris.instanceMatrix.needsUpdate = true;
-    const pv = new T.Vector3(x, 1.4, 2.2).project(camera);
+    if (!rich) {
+      course.updateMatrixWorld(true);
+      for (const s of labelSprites) {
+        const img = s.userData.overlay as HTMLImageElement;
+        if (!s.visible || !s.parent?.visible) {
+          img.style.display = "none";
+          continue;
+        }
+        s.getWorldPosition(projected);
+        projected.applyMatrix4(camera.matrixWorldInverse);
+        const px =
+          (host.clientHeight * camera.projectionMatrix.elements[5]) /
+          (-2 * projected.z);
+        projected.applyMatrix4(camera.projectionMatrix);
+        if (
+          projected.z < -1 ||
+          projected.z > 1 ||
+          Math.abs(projected.y) > 1.2
+        ) {
+          img.style.display = "none";
+          continue;
+        }
+        img.style.display = "block";
+        img.style.width = s.scale.x * px + "px";
+        img.style.height = s.scale.y * px + "px";
+        img.style.left = (projected.x * 0.5 + 0.5) * 100 + "%";
+        img.style.top = (-projected.y * 0.5 + 0.5) * 100 + "%";
+      }
+    }
+    const pv = projected.set(displayX, 1.4, 2.2).project(camera);
     badge.style.left = (pv.x * 0.5 + 0.5) * 100 + "%";
     badge.style.top = (-pv.y * 0.5 + 0.5) * 100 + "%";
     renderer.render(scene, camera);
@@ -628,6 +891,9 @@ export const mount: Mount = async (host, id, ui) => {
     obs.forEach((e) =>
       e.parts.forEach((p) => (p.material as T.Material).dispose()),
     );
+    quality.dispose();
+    shots.material.dispose();
+    labelSprites.forEach((s) => s.userData.overlay.remove());
     ro.disconnect();
     host.removeEventListener("pointerdown", down);
     host.removeEventListener("pointermove", move);
@@ -649,5 +915,5 @@ export const mount: Mount = async (host, id, ui) => {
     renderer.domElement.remove();
     badge.remove();
   }
-  return { reset, draw, step, cancel, dispose };
+  return { reset, draw, step, cancel, dispose, quality: quality.sample };
 };

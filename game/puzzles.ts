@@ -3,6 +3,7 @@
   Assets,
   Container,
   Graphics,
+  Rectangle,
   Sprite,
   Spritesheet,
   Text,
@@ -148,12 +149,16 @@ function route(stage: PinStage, pin: Pin) {
     pin.action === "drain" ? stage.drain : stage.lava[pin.target ?? 0];
   const pinP = pin.p,
     start = stage.tanks[pin.tank ?? 0];
+  const contactX =
+    pin.action === "drain"
+      ? dest.x
+      : dest.x + Math.max(-16, Math.min(16, (pinP.x - dest.x) * 0.3));
   return [
     point(start.x, start.y + 21),
     point(pinP.x, pinP.y - 15),
     point(pinP.x, pinP.y + 18),
-    point(dest.x, Math.min(dest.y - 21, pinP.y + 50)),
-    point(dest.x, dest.y - 8),
+    point(contactX, Math.min(dest.y - 21, pinP.y + 50)),
+    point(contactX, dest.y - (pin.action === "drain" ? 8 : 3)),
   ];
 }
 function sample(ps: Point[], ratio: number) {
@@ -195,6 +200,8 @@ function floor(v: Paint, x: number, y: number, w: number) {
     );
 }
 interface Flow {
+  path: Point[];
+  crust: number[];
   arrival: Arrival;
   pin: Pin;
   time: number;
@@ -207,6 +214,10 @@ function pins(id: string, ui: Panel) {
   const capacity = s.charges ?? s.tanks.map(() => 1);
   const demand = s.demand ?? s.lava.map(() => 1);
   const markers = ["①", "②", "③"];
+  const impactAt = 1.12,
+    spreadDuration = 0.49;
+  const width = s.lava.length === 1 ? 68 : 53;
+  let crust = s.lava.map(() => new Set<number>());
   let used = new Set<string>(),
     cooled = new Set<number>(),
     waterLeft = [...capacity],
@@ -219,11 +230,16 @@ function pins(id: string, ui: Panel) {
     if (!pin || finish) return;
     const tank = pin.tank ?? 0;
     const water = waterLeft[tank] > 0;
+    const arrival = resolveArrival(s, pin, filled);
+    const path = pin.action === "release" ? [] : route(s, pin);
+    if (arrival === "steam") path.pop();
     act = {
       pin,
       time: 0,
       water,
-      arrival: resolveArrival(s, pin, filled),
+      arrival,
+      path,
+      crust: [],
       impact: false,
       fail: s.lava.findIndex((_, i) => !cooled.has(i)),
     };
@@ -235,6 +251,7 @@ function pins(id: string, ui: Panel) {
     cooled = new Set();
     waterLeft = [...capacity];
     filled = demand.map(() => 0);
+    crust = s.lava.map(() => new Set<number>());
     queue = [];
     act = null;
     finish = false;
@@ -294,18 +311,32 @@ function pins(id: string, ui: Panel) {
       }
       return;
     }
-    if (f.time >= 1.12 && !f.impact) {
+    if (f.time >= impactAt && !f.impact) {
       f.impact = true;
       if (f.water) {
         ui.sound("splash");
         if (f.arrival === "fill") {
           const target = f.pin.target ?? 0;
+          const hit = f.path[f.path.length - 1],
+            basin = s.lava[target];
+          const order = Array.from({ length: 12 }, (_, i) => i).filter(
+            (i) => !crust[target].has(i),
+          );
+          const offset = (i: number) =>
+            Math.abs(basin.x + ((i + 0.5) / 12 - 0.5) * (width + 6) - hit.x);
+          const newCells =
+            Math.round((12 * (filled[target] + 1)) / demand[target]) -
+            crust[target].size;
+          f.crust = order
+            .sort((a, b) => offset(a) - offset(b))
+            .slice(0, newCells);
           if (++filled[target] === demand[target]) cooled.add(target);
         }
       }
       ui.stat("固化 " + cooled.size + " / " + s.lava.length);
     }
     if (f.time > 1.85) {
+      for (const cell of f.crust) crust[f.pin.target ?? 0].add(cell);
       if (s.charges && f.water && f.arrival !== "fill") {
         finish = true;
         const source = (s.upstream?.[f.pin.target ?? 0] ?? 1) - 1;
@@ -410,7 +441,7 @@ function pins(id: string, ui: Panel) {
         );
     }
     const sorted = [...s.lava].sort((a, b) => a.x - b.x),
-      lw = s.lava.length === 1 ? 68 : 53;
+      lw = width;
     let last = 14;
     for (const l of sorted) {
       floor(v, last, l.y + 5, l.x - lw / 2 - last);
@@ -419,14 +450,14 @@ function pins(id: string, ui: Panel) {
     floor(v, last, s.lava[0].y + 5, 346 - last);
     for (let i = 0; i < s.lava.length; i++) {
       const l = s.lava[i];
-      v.art(
-        cooled.has(i) ? "platform" : "lava",
-        l.x,
-        l.y + 10,
-        lw + 6,
-        cooled.has(i) ? 30 : 37,
-      );
-      if (!cooled.has(i)) {
+      const spreading =
+        act && (act.pin.target ?? 0) === i && act.crust.length > 0;
+      const fraction = spreading
+        ? clamp((act!.time - impactAt) / spreadDuration)
+        : 0;
+      const done = cooled.has(i) && (!spreading || fraction >= 1);
+      v.art(done ? "platform" : "lava", l.x, l.y + 10, lw + 6, done ? 30 : 37);
+      if (!done) {
         v.box(l.x - lw / 2, l.y - 3, lw, 16, 0xb43e18, 5);
         v.box(l.x - lw / 2 + 2, l.y - 4, lw - 4, 8, 0xff8124, 4);
         for (let j = 0; j < 4; j++) {
@@ -444,7 +475,7 @@ function pins(id: string, ui: Panel) {
           );
         }
       }
-      if (!cooled.has(i))
+      if (!done)
         for (let j = 0; j < 4; j++) {
           const t = (now * 0.55 + j * 0.27) % 1;
           v.dot(
@@ -455,6 +486,22 @@ function pins(id: string, ui: Panel) {
             0.8 * (1 - t),
           );
         }
+      if (!done) {
+        const sliceWidth = (lw + 6) / 12;
+        for (let j = 0; j < 12; j++) {
+          const index = spreading ? act!.crust.indexOf(j) : -1;
+          const progress = crust[i].has(j)
+            ? 1
+            : index < 0
+              ? 0
+              : clamp(fraction * act!.crust.length - index);
+          if (!progress) continue;
+          const x = l.x + (j - 5.5) * sliceWidth;
+          v.art("crust" + j, x, l.y + 10, sliceWidth + 0.15, 30, 0, progress);
+          if (index >= 0 && progress < 1)
+            v.dot(x, l.y - 1, 3.4, 0xffd595, 1 - progress);
+        }
+      }
     }
     v.art("exit", s.exit.x, s.exit.y - 18, 49, 75);
     if (s.demand)
@@ -479,20 +526,27 @@ function pins(id: string, ui: Panel) {
       });
     if (act && act.pin.action !== "release" && act.water) {
       const f = act,
-        ps =
-          f.arrival === "steam" ? route(s, f.pin).slice(0, 4) : route(s, f.pin),
-        head = clamp((f.time - 0.26) / 0.86),
+        ps = f.path,
+        head = clamp((f.time - 0.2) / (impactAt - 0.2)),
+        streamHead = clamp((f.time - 0.37) / 0.86),
         tail = clamp((f.time - 0.92) / 0.62);
-      if (head > tail) {
+      if (streamHead > tail) {
         const poly = Array.from({ length: 19 }, (_, i) =>
-          sample(ps, mix(tail, head, i / 18)),
+          sample(ps, mix(tail, streamHead, i / 18)),
         );
         v.path(poly, 0x21b9eb, 12, 0.94);
         v.path(poly, 0xa7efff, 3, 0.88);
       }
+      if (head > 0 && !f.impact) {
+        const drop = sample(ps, head),
+          trail = sample(ps, Math.max(0, head - 0.026));
+        v.path([trail, drop], 0x40bff1, 6);
+        v.dot(drop.x, drop.y, 4.7, 0x7beaff);
+        v.dot(drop.x - 1.2, drop.y - 1.1, 1.7, 0xecffff);
+      }
       if (f.impact) {
         const p = ps[ps.length - 1],
-          t = clamp((f.time - 1.12) / 0.72);
+          t = clamp((f.time - impactAt) / 0.72);
         for (let j = 0; j < 12; j++) {
           const a = j * 2.4;
           v.dot(
@@ -557,6 +611,9 @@ function pins(id: string, ui: Panel) {
 }
 function tower(id: string, ui: Panel) {
   const rooms = towerStages[id];
+  const contactAt = 0.46,
+    gainAt = 0.94,
+    settledAt = 1.24;
   let curr = 0,
     power = 0,
     visited: number[] = [],
@@ -603,17 +660,18 @@ function tower(id: string, ui: Panel) {
     if (finish || !walk) return;
     const a = walk;
     a.t += dt;
-    if (a.t > 0.52 && !a.hit) {
+    if (a.t >= contactAt && !a.hit) {
       a.hit = true;
-      ui.sound(a.won ? "gain" : "hit");
+      ui.sound("hit");
     }
-    if (a.t > 0.85 && a.won && curr !== a.to) {
+    if (a.t >= gainAt && a.won && curr !== a.to) {
       curr = a.to;
       visited.push(curr);
       power += rooms[curr].value;
       ui.stat("戦力 " + power);
+      ui.sound("gain");
     }
-    if (a.t > 1.18) {
+    if (a.t >= settledAt) {
       walk = null;
       const next = rooms[curr].next;
       if (
@@ -656,7 +714,7 @@ function tower(id: string, ui: Panel) {
       for (const j of rooms[i].next) {
         const a = rooms[i],
           b = rooms[j],
-          hot = curr === i && !finish;
+          hot = !walk && curr === i && !finish;
         const mid = blend(a, b, 0.5),
           ang = Math.atan2(b.y - a.y, b.x - a.x);
         v.path([a, b], 0x1e242b, 19);
@@ -685,7 +743,7 @@ function tower(id: string, ui: Panel) {
       }
     for (let i = 0; i < rooms.length; i++) {
       const room = rooms[i],
-        on = rooms[curr].next.includes(i),
+        on = !walk && rooms[curr].next.includes(i),
         boss = !room.next.length;
       v.box(room.x - rw / 2, room.y - rh / 2 + 5, rw, rh, 0x151a21, 7);
       v.art("room", room.x, room.y + 3, rw, rh);
@@ -735,51 +793,85 @@ function tower(id: string, ui: Panel) {
     let pos: Point = rooms[curr];
     if (walk) {
       const a = walk;
-      let t = smooth(a.t / 0.54);
-      if (!a.won) t *= 0.67;
+      const runup = 1 - Math.min(30 / d(rooms[a.from], rooms[a.to]), 0.4);
+      const t =
+        a.t < contactAt
+          ? runup * smooth(a.t / contactAt)
+          : runup +
+            (a.won
+              ? (1 - runup) * smooth((a.t - gainAt) / (settledAt - gainAt))
+              : 0);
       pos = blend(rooms[a.from], rooms[a.to], t);
-      pos = point(pos.x, pos.y - Math.sin(Math.PI * t) * 8);
+      pos = point(
+        pos.x,
+        pos.y -
+          (a.t < contactAt ? Math.sin((Math.PI * a.t) / contactAt) * 7 : 0),
+      );
     }
+    const pulse =
+      walk?.won && walk.t >= gainAt
+        ? 1 - clamp((walk.t - gainAt) / (settledAt - gainAt))
+        : 0;
+    if (pulse > 0)
+      v.ring(
+        pos.x,
+        pos.y - labelY - 2,
+        12 + 15 * (1 - pulse),
+        0xa9ffdd,
+        pulse * 0.8,
+        2.4,
+      );
     v.art("hero", pos.x, pos.y + 4, compact ? 26 : 35, compact ? 33 : 43);
     v.txt(
       String(power),
       pos.x,
       pos.y - labelY - 2,
-      walk && walk.t > 0.85 && walk.t < 1.1
-        ? compact
-          ? 24
-          : 29
-        : compact
-          ? 21
-          : 24,
+      (compact ? 21 : 24) + 8 * pulse,
       0x95ffcd,
     );
-    if (walk?.hit && walk.won && walk.t < 0.91) {
-      const t = clamp((walk.t - 0.52) / 0.39);
-      v.txt(
-        "+" + rooms[walk.to].value,
-        pos.x + 28 * (1 - t),
-        pos.y - 44 + 18 * t,
-        19,
-        0xffdd8b,
+    if (walk?.hit && walk.won && walk.t < gainAt) {
+      const t = smooth((walk.t - contactAt) / (gainAt - contactAt));
+      const enemy = rooms[walk.to];
+      const arc = (u: number) =>
+        point(
+          mix(enemy.x, pos.x, u),
+          mix(enemy.y - labelY, pos.y + 4, u) - Math.sin(Math.PI * u) * 23,
+        );
+      const glyph = arc(t);
+      v.path(
+        [arc(Math.max(t - 0.26, 0)), arc(Math.max(t - 0.13, 0)), glyph],
+        0xffbc55,
+        3,
+        0.7,
       );
+      v.dot(glyph.x, glyph.y, 10, 0xffbd52, 0.2);
+      v.txt("+" + enemy.value, glyph.x, glyph.y, 22 - 5 * t, 0xffdf8d);
     }
   }
   return { reset, input, step, draw };
 }
+import {
+  planScrewMotion,
+  visualPlatePose,
+  trayPose,
+  type ScrewMotion,
+} from "./screw-motion";
+
 function screws(id: string, ui: Panel) {
   const s = screwStages[id];
   let b = newBoard(s),
     undo: Board[] = [],
     sel = -1,
     anim: {
-      prev: Board;
+      plan: ScrewMotion;
       t: number;
       from: number;
       to: number;
-      hit: Set<number>;
+      cue: number;
+      reveal: number[];
     } | null = null,
     finish = false;
+  const glint = new Map<number, number>();
   function buttons() {
     ui.actions([
       {
@@ -790,6 +882,7 @@ function screws(id: string, ui: Panel) {
           b = undo.pop()!;
           sel = -1;
           anim = null;
+          glint.clear();
           ui.sound("click");
           update();
         },
@@ -808,6 +901,7 @@ function screws(id: string, ui: Panel) {
     undo = [];
     anim = null;
     finish = false;
+    glint.clear();
     update();
   }
   function input(p: Point) {
@@ -831,26 +925,44 @@ function screws(id: string, ui: Panel) {
     ui.start();
     ui.sound("screw");
     undo.push(b);
-    anim = { prev: b, t: 0, from: sel, to: i, hit: new Set() };
+    const reveal = s.holes
+      .map((_, index) => index)
+      .filter((index) => !visible(s, b, index) && visible(s, next, index));
+    anim = {
+      plan: planScrewMotion(s, b, next),
+      t: 0,
+      from: sel,
+      to: i,
+      cue: 0,
+      reveal,
+    };
     b = next;
     sel = -1;
     update();
   }
   function step(dt: number) {
+    for (const [hole, remaining] of glint) {
+      if (remaining <= dt) glint.delete(hole);
+      else glint.set(hole, remaining - dt);
+    }
     if (!anim || finish) return;
     const a = anim;
     a.t += dt;
-    for (let i = 0; i < s.plates.length; i++)
-      if (
-        !a.prev.poses[i].gone &&
-        b.poses[i].gone &&
-        a.t >= 0.7 &&
-        !a.hit.has(i)
-      ) {
-        a.hit.add(i);
-        ui.sound(s.plates[i].material === "metal" ? "metal" : "wood");
-      }
-    if (a.t > 0.96) {
+    while (a.cue < a.plan.cues.length && a.plan.cues[a.cue].time <= a.t) {
+      ui.sound(a.plan.cues[a.cue++].kind);
+    }
+    if (a.reveal.length) {
+      const shown = {
+        ...b,
+        poses: s.plates.map((_, i) => visualPlatePose(s, a.plan, i, a.t)),
+      };
+      a.reveal = a.reveal.filter((index) => {
+        if (!visible(s, shown, index)) return true;
+        glint.set(index, 0.9);
+        return false;
+      });
+    }
+    if (a.t >= a.plan.duration) {
       anim = null;
       if (b.poses.every((q) => q.gone)) {
         finish = true;
@@ -866,54 +978,84 @@ function screws(id: string, ui: Panel) {
         ui.hint("移動先がありません。一手戻せます");
     }
   }
-  function renderPose(i: number): Pose {
-    const q = b.poses[i];
-    if (!anim) return q;
-    const p = anim.prev.poses[i];
-    if (p.gone) return p;
-    const t = clamp((anim.t - 0.13) / 0.57);
-    if (q.gone) {
-      const bounce =
-        anim.t > 0.7 ? Math.sin(clamp((anim.t - 0.7) / 0.26) * Math.PI) * 8 : 0;
-      return {
-        ...p,
-        gone: false,
-        y: mix(p.y, 386 - i * 3, t * t) - bounce,
-        a: p.a + 0.08 * Math.sin(i + 2) * t,
-      };
+  function screwHead(
+    v: Paint,
+    x: number,
+    y: number,
+    rotation: number,
+    lift: number,
+  ) {
+    const radius = 10.0 + lift * 0.08;
+    v.g()
+      .ellipse(
+        x + 1.6 + lift * 0.09,
+        y + 2 + lift * 0.25,
+        radius + 1,
+        Math.max(3, radius * 0.66),
+      )
+      .fill({ color: 0x15130e, alpha: 0.35 });
+    v.art("screw", x, y, 28 + lift * 0.09, 28 + lift * 0.09, rotation);
+    // Two recessed cuts catch the light on their lower bevel. Lighting stays
+    // fixed on the bench while the cross turns with the threaded head.
+    for (const offset of [Math.PI / 4, -Math.PI / 4]) {
+      const theta = rotation + offset,
+        dx = 4.7 * Math.cos(theta),
+        dy = 4.7 * Math.sin(theta);
+      v.path(
+        [point(x - dx, y - dy + 1), point(x + dx, y + dy + 1)],
+        0xf1dfb7,
+        1.5,
+        0.8,
+      );
+      v.path(
+        [point(x - dx, y - dy), point(x + dx, y + dy)],
+        0x253538,
+        2.0,
+        0.94,
+      );
     }
-    const rot = smooth(t) * (q.a - p.a);
-    const pivot = b.occupied
-      .map((h) => s.holes[h])
-      .find((h) => s.plates[i].holes.some((k) => d(world(k, p), h) < 4));
-    if (!pivot || !rot) return p;
-    const dx = p.x - pivot.x,
-      dy = p.y - pivot.y;
-    return {
-      a: p.a + rot,
-      x: pivot.x + dx * Math.cos(rot) - dy * Math.sin(rot),
-      y: pivot.y + dx * Math.sin(rot) + dy * Math.cos(rot),
-      gone: false,
-    };
   }
   function draw(v: Paint, now: number) {
     for (const h of s.holes) v.art("hole", h.x, h.y, 19, 19);
     v.art("tray", 180, 400, 320, 64);
+    const drawn = s.plates.map((_, i) =>
+      anim ? visualPlatePose(s, anim.plan, i, anim.t) : b.poses[i],
+    );
+    const shown = { ...b, poses: drawn };
     for (let i = 0; i < s.plates.length; i++) {
       const pl = s.plates[i],
-        q = renderPose(i);
-      if (q.gone) {
-        v.art(
-          pl.material,
-          154 + i * 14,
-          386 - i * 3,
-          pl.w * 0.88,
-          pl.h * 0.9,
-          0.03 * (i - 1),
-        );
-        continue;
-      }
-      v.art(pl.material, q.x + 2, q.y + 6, pl.w, pl.h, q.a, 0.32, 0x080e0e);
+        q = drawn[i].gone ? trayPose(s, b, i) : drawn[i];
+      const motion = anim?.plan.motions[i];
+      const swing = motion
+        ? Math.sin(Math.PI * clamp((anim!.t - 0.1) / motion.travel))
+        : 0;
+      const rest =
+        q.gone || (motion?.kind === "fall" && anim!.t >= 0.1 + motion.travel);
+      const gap = rest
+        ? 2
+        : 3.2 +
+          Math.min(3, pl.z) * 0.85 +
+          swing * (pl.material === "wood" ? 5.3 : 3);
+      v.art(
+        pl.material,
+        q.x + gap * 0.43,
+        q.y + gap,
+        pl.w + 1.4,
+        pl.h + 1,
+        q.a,
+        0.42,
+        0x171914,
+      );
+      v.art(
+        pl.material,
+        q.x + 1,
+        q.y + 2.1,
+        pl.w,
+        pl.h,
+        q.a,
+        1,
+        pl.material === "wood" ? 0x906143 : 0x676b69,
+      );
       v.art(pl.material, q.x, q.y, pl.w, pl.h, q.a);
       for (const hole of pl.holes) {
         const h = world(hole, q);
@@ -921,28 +1063,26 @@ function screws(id: string, ui: Panel) {
       }
     }
     for (let i = 0; i < s.holes.length; i++) {
-      const h = s.holes[i];
-      if (!visible(s, b, i)) continue;
+      const h = s.holes[i],
+        carried = anim?.to === i && anim.t < 0.24;
+      if (!carried && !visible(s, shown, i)) continue;
+      const glow = glint.get(i);
+      if (glow) {
+        const t = 1 - glow / 0.9,
+          color = b.occupied.includes(i) ? 0xffdf8f : 0x95efd4;
+        v.ring(h.x, h.y, 11 + 12 * t, color, Math.min(1, glow * 2.3) * 0.85, 2);
+      }
       if (sel >= 0 && !b.occupied.includes(i)) {
-        v.ring(h.x, h.y, 14, 0xa1f6cb, 0.92, 2);
-        v.dot(h.x, h.y, 5, 0xa1f6cb, 0.55);
+        v.ring(h.x, h.y, 13.5, 0xa1f6cb, 0.92, 2);
+        v.dot(h.x, h.y, 4.8, 0x9ce0c5, 0.58);
       }
       if (!b.occupied.includes(i)) continue;
-      const fly = anim?.to === i ? clamp(anim.t / 0.2) : 1,
-        p0 = fly < 1 ? blend(s.holes[anim!.from], h, smooth(fly)) : h;
-      const y = p0.y - Math.sin(fly * Math.PI) * 24;
-      if (sel === i) {
-        v.ring(p0.x, y, 18 + Math.sin(now * 7) * 1.6, 0xffd884);
-        v.dot(p0.x, y, 17, 0xfccc74, 0.19);
-      }
-      v.art(
-        "screw",
-        p0.x,
-        y - (sel === i ? 3 : 0),
-        28,
-        28,
-        fly < 1 ? fly * 5.2 : 0,
-      );
+      const fly = carried ? clamp(anim!.t / 0.24) : 1;
+      const at = carried ? blend(s.holes[anim!.from], h, smooth(fly)) : h;
+      const lift = carried ? 22 * Math.sin(fly * Math.PI) : sel === i ? 4 : 0;
+      if (sel === i)
+        v.ring(at.x, at.y, 16 + Math.sin(now * 7) * 1.5, 0xffda86, 0.97, 2.1);
+      screwHead(v, at.x, at.y - lift, carried ? fly * Math.PI * 2 : 0, lift);
     }
   }
   return { reset, input, step, draw };
@@ -963,7 +1103,18 @@ export const mount: Mount = async (host, id, ui) => {
     }),
     Assets.load<Spritesheet>("/art/" + kind + ".json"),
   ]);
-  const textures = sheet.textures;
+  const textures = { ...sheet.textures };
+  if (kind === "P") {
+    const { source, frame } = textures.platform;
+    for (let i = 0; i < 12; i++) {
+      const x = Math.round((i * frame.width) / 12),
+        right = Math.round(((i + 1) * frame.width) / 12);
+      textures["crust" + i] = new Texture({
+        source,
+        frame: new Rectangle(frame.x + x, frame.y, right - x, frame.height),
+      });
+    }
+  }
   const v = new Paint(textures);
   const staticLayer = new Paint(textures);
   if (kind === "S") {
@@ -1055,6 +1206,8 @@ export const mount: Mount = async (host, id, ui) => {
         texture: false,
         textureSource: false,
       });
+      if (kind === "P")
+        for (let i = 0; i < 12; i++) textures["crust" + i].destroy(false);
     },
   };
 };

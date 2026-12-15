@@ -3,7 +3,8 @@ import { captureFlags, startClip, stopClip } from "./tab-record.mjs";
 import { pinStages, towerStages, screwStages } from "../game/puzzle-data.ts";
 import { mkdir } from "node:fs/promises";
 const base = process.env.TEST_ORIGIN || "http://localhost:3097";
-await mkdir("evidence", { recursive: true });
+const outputDir=process.env.EVIDENCE_DIR || "evidence";
+await mkdir(outputDir, { recursive: true });
 const browser = await chromium.launch({
   channel: "chrome",
   args: [
@@ -63,7 +64,7 @@ try {
       await p
         .getByText("クリア！", { exact: true })
         .waitFor({ timeout: 20000 });
-      await stopClip(p, "evidence/" + id + "-tab-audio.webm");
+      await stopClip(p, outputDir+"/" + id + "-tab-audio.webm");
       console.log("Captured", id);
     } finally {
       await ctx.close();

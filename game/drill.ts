@@ -2,11 +2,14 @@ import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Mount } from "./api";
+import { createRenderQuality } from "./render-quality";
+import { fitCutter, fitFracture } from "./drill-finish";
 import {
   mineSettings as cfg,
   newMine,
   purchase,
   tickMine,
+  sampleMinePose,
   upgradeCost,
   type Mineral,
   type Upgrade,
@@ -60,7 +63,11 @@ export const mount: Mount = async (host, id, ui) => {
     alpha: true,
     powerPreference: "high-performance",
   });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+  let fullDetail = true;
+  const quality = createRenderQuality((high, ratio) => {
+    fullDetail = high;
+    renderer.setPixelRatio(ratio);
+  });
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.11;
@@ -71,10 +78,10 @@ export const mount: Mount = async (host, id, ui) => {
   host.append(canvas);
   const scene = new T.Scene();
   const camera = new T.OrthographicCamera(-5, 5, 6.8, -6.8, 0.1, 90);
-  camera.position.set(0, 17, 10.2);
+  camera.position.set(0, 16, 11.6);
   camera.lookAt(0, -0.2, 0);
-  const sky = new T.HemisphereLight(0xffedc7, 0x768ea5, 2.1);
-  const key = new T.DirectionalLight(0xffdcaa, 3.0);
+  const sky = new T.HemisphereLight(0xffe9ca, 0x618197, 1.55);
+  const key = new T.DirectionalLight(0xffdfb4, 3.0);
   key.position.set(-6, 10, 5);
   const rim = new T.DirectionalLight(0xb4f1ff, 2.25);
   rim.position.set(7, 5, -4);
@@ -84,7 +91,7 @@ export const mount: Mount = async (host, id, ui) => {
     const w = Math.max(1, host.clientWidth),
       h = Math.max(1, host.clientHeight),
       aspect = w / h;
-    const viewWidth = Math.max(9.6, 13 * aspect);
+    const viewWidth = Math.max(9.35, 12.7 * aspect);
     camera.left = -viewWidth / 2;
     camera.right = viewWidth / 2;
     camera.top = viewWidth / aspect / 2;
@@ -107,6 +114,18 @@ export const mount: Mount = async (host, id, ui) => {
       rocks: m.rocks.map((r) => r.readyAt > m.time),
       bag: m.bag.length,
       sales: m.sales,
+      angle: m.angle,
+      displayed: {
+        x: truck.position.x,
+        z: truck.position.z,
+        angle: truck.rotation.y,
+      },
+      contact: contactIndex,
+      progress: contactIndex < 0 ? 0 : m.rocks[contactIndex].damage,
+      RPM: Math.round((spindleSpeed * 60) / (Math.PI * 2)),
+      power: m.power,
+      detail: fullDetail,
+      fractures: m.rocks.map((r) => r.damage),
     });
   const shadows = document.createElement("canvas");
   shadows.width = 64;
@@ -143,17 +162,13 @@ export const mount: Mount = async (host, id, ui) => {
   shade(2.4, 2.25, -2.65, 4.32);
   const blade = truck.getObjectByName("Drill"),
     bladePlus = truck.getObjectByName("DrillPlus");
+  const freeTool = fitCutter(blade, false),
+    freeHeavyTool = fitCutter(bladePlus, true);
+  const shaftZ = blade?.position.z ?? 0.98,
+    heavyShaftZ = bladePlus?.position.z ?? 0.98;
   const wheelNames = ["WheelL", "WheelR", "WheelRearL", "WheelRearR"];
   const wheels = wheelNames.map((n) => truck.getObjectByName(n));
   const wheelsPlus = wheelNames.map((n) => truck.getObjectByName(n + "Plus"));
-  const crackGeo = new T.BufferGeometry().setFromPoints([
-    new T.Vector3(-0.34, 0.62, 0.29),
-    new T.Vector3(-0.07, 0.69, 0.37),
-    new T.Vector3(0.04, 0.51, 0.51),
-    new T.Vector3(0.17, 0.39, 0.53),
-    new T.Vector3(0.06, 0.19, 0.56),
-  ]);
-  const crackMat = new T.LineBasicMaterial({ color: 0x231e23 });
   // The editable GLB supplies the rock body. Faceted outcrops identify the vein from above.
   const mineralPrism = new T.CylinderGeometry(0.061, 0.16, 0.39, 5, 1, false);
   const mineralTip = new T.ConeGeometry(0.066, 0.13, 5);
@@ -195,11 +210,10 @@ export const mount: Mount = async (host, id, ui) => {
     pieces.forEach((g) => g.dispose());
     model.position.set(x, 0.035, z);
     model.rotation.y = i * 2.11;
-    const crack = new T.Line(crackGeo, crackMat);
-    crack.position.set(x, 0, z);
-    scene.add(model, crack);
+    scene.add(model);
+    const fracture = fitFracture(model, kind === "crystal");
     const shadow = shade(1.8, 1.55, x, z);
-    return { model, shadow, crack };
+    return { model, shadow, fracture, marked: false };
   });
   const oreBits = {
     copper: new T.MeshStandardMaterial({
@@ -265,27 +279,42 @@ export const mount: Mount = async (host, id, ui) => {
   const dummy = new T.Object3D(),
     color = new T.Color();
   let seed = 7;
-  function debris(x: number, z: number, kind: Mineral, num: number) {
+  function debris(
+    x: number,
+    z: number,
+    kind: Mineral,
+    num: number,
+    normalX: number,
+    normalZ: number,
+    cut = false,
+  ) {
     const rand = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
     };
-    for (let i = 0; i < num; i++) {
-      if (chips.length >= 96) chips.shift();
+    const n = fullDetail ? num : Math.max(1, Math.ceil(num * 0.5));
+    for (let i = 0; i < n; i++) {
+      if (chips.length >= (fullDetail ? 96 : 44)) chips.shift();
       const a = rand() * Math.PI * 2,
-        v = 0.6 + rand() * 1.9;
+        v = cut ? 0.7 + rand() * 1.35 : 0.7 + rand() * 2.3;
+      const flare = cut && i % 3 === 0;
       chips.push({
         age: 0,
-        life: 0.31 + rand() * 0.36,
+        life: flare ? 0.15 + rand() * 0.09 : 0.33 + rand() * 0.35,
         x,
         y: 0.41,
         z,
-        vx: Math.sin(a) * v,
+        vx: Math.sin(a) * v + normalX * (cut ? 0.85 : 0.35),
         vy: 1.15 + rand() * 2.4,
-        vz: Math.cos(a) * v,
-        size: 0.032 + rand() * 0.09,
-        color:
-          kind === "crystal"
+        vz: Math.cos(a) * v + normalZ * (cut ? 0.85 : 0.35),
+        size: flare
+          ? 0.043
+          : (cut ? 0.027 : 0.052) + rand() * (cut ? 0.04 : 0.095),
+        color: flare
+          ? kind === "crystal"
+            ? 0xc9fff3
+            : 0xffe5ad
+          : kind === "crystal"
             ? i % 2
               ? 0x77e4ee
               : 0x77b6c4
@@ -307,6 +336,37 @@ export const mount: Mount = async (host, id, ui) => {
     contactIndex = -1,
     lastParticle = 0,
     lastMotor = 0;
+  let spindleSpeed = 14,
+    shaftFeed = 0,
+    bank = 0,
+    wheelSpeed = 0,
+    shake = 0,
+    soldAt = -10;
+  const pose = { x: m.x, z: m.z, angle: m.angle };
+  const touchPoint = new T.Vector3(),
+    screenPoint = new T.Vector3();
+  let touchNX = 0,
+    touchNZ = 0;
+  function locateCut(index: number) {
+    const rock = m.rocks[index];
+    const bx = m.x + Math.sin(m.angle) * cfg.drillReach,
+      bz = m.z + Math.cos(m.angle) * cfg.drillReach;
+    let dx = bx - rock.x,
+      dz = bz - rock.z;
+    // Near the vein's centre, the incoming shaft determines which face is being cut.
+    if (Math.hypot(dx, dz) < 0.32) {
+      dx = m.x - rock.x;
+      dz = m.z - rock.z;
+    }
+    const d = Math.max(0.001, Math.hypot(dx, dz));
+    touchNX = dx / d;
+    touchNZ = dz / d;
+    touchPoint.set(rock.x + touchNX * 0.41, 0.4, rock.z + touchNZ * 0.41);
+  }
+  const receipt = document.createElement("div");
+  receipt.style.cssText =
+    "position:absolute;inset:0 auto auto 0;pointer-events:none;display:none;color:#ffe47a;font:bold 20px system-ui;text-shadow:0 2px 3px #163334,1px 0 #163334,-1px 0 #163334;white-space:nowrap;z-index:1";
+  host.append(receipt);
   const joystick = document.createElement("div"),
     knob = document.createElement("div");
   joystick.style.cssText =
@@ -409,34 +469,75 @@ export const mount: Mount = async (host, id, ui) => {
   function step(dt: number) {
     const x = m.x,
       z = m.z,
-      before = m.time;
+      before = m.time,
+      previousAngle = m.angle;
     const events = tickMine(m, axis, dt);
     if (m.time === before) return;
     const speed = Math.hypot(x - m.x, z - m.z) / dt;
-    wheelAngle += speed * dt * 4;
-    drillAngle += dt * (m.power ? 23 : 15);
+    wheelSpeed = speed * 4;
+    wheelAngle += wheelSpeed * dt;
+    bank = T.MathUtils.damp(
+      bank,
+      T.MathUtils.clamp((m.angle - previousAngle) / dt, -9, 9) *
+        Math.min(speed, 1) *
+        0.014,
+      15,
+      dt,
+    );
     impact = Math.max(0, impact - dt * 3);
     contactIndex = -1;
     for (const e of events) {
       if (e.kind === "contact") {
         contactIndex = e.index;
-        if (m.time - lastMotor > (m.power ? 0.31 : 0.51)) {
-          ui.sound(m.power ? "drill-metal" : "drill-rock");
+        const r = m.rocks[e.index],
+          visual = rocks[e.index];
+        locateCut(e.index);
+        if (!visual.marked) {
+          visual.fracture.cut(touchPoint.x, touchPoint.z, r.x, r.z);
+          visual.marked = true;
+        }
+        if (
+          m.time - lastMotor >
+          (m.power ? 0.29 : r.kind === "crystal" ? 0.6 : 0.45)
+        ) {
+          ui.sound(
+            m.power
+              ? "drill-metal"
+              : r.kind === "crystal"
+                ? "drill-stall"
+                : "drill-rock",
+          );
           lastMotor = m.time;
         }
-        if (m.time - lastParticle > 0.13) {
-          const r = m.rocks[e.index];
-          debris((r.x + m.x) * 0.5, (r.z + m.z) * 0.5, r.kind, 2);
+        if (m.time - lastParticle > (m.power ? 0.105 : 0.16)) {
+          debris(
+            touchPoint.x,
+            touchPoint.z,
+            r.kind,
+            m.power ? 5 : 3,
+            touchNX,
+            touchNZ,
+            true,
+          );
           lastParticle = m.time;
         }
       } else if (e.kind === "break") {
         const r = m.rocks[e.index];
         ui.sound(r.kind === "copper" ? "break" : "metal-break");
-        debris(r.x, r.z, r.kind, r.kind === "copper" ? 14 : 24);
+        locateCut(e.index);
+        debris(
+          touchPoint.x,
+          touchPoint.z,
+          r.kind,
+          r.kind === "copper" ? 15 : 26,
+          touchNX,
+          touchNZ,
+        );
+        rocks[e.index].marked = false;
         transfers.push({
           kind: "mine",
           time: m.time,
-          index: m.bag.length - 1,
+          index: e.slot,
           origin: new T.Vector3(r.x, 0.36, r.z),
           mineral: r.kind,
         });
@@ -445,12 +546,21 @@ export const mount: Mount = async (host, id, ui) => {
           say("荷台が満杯！ 手前の売却所へ", 3);
       } else if (e.kind === "sale") {
         ui.sound("sell");
+        // The weighbridge may settle on the same tick as a cut. Retire incoming
+        // ore flights before sending those slots from the hopper to the till.
+        transfers = transfers.filter((t) => t.kind !== "mine");
+        soldAt = m.time;
+        receipt.textContent = "＋" + e.value;
+        receipt.style.display = "block";
         e.load.forEach((mineral, i) =>
           transfers.push({
             kind: "sale",
             time: m.time + i * 0.055,
             index: i,
-            origin: new T.Vector3(m.x, 0.7, m.z),
+            origin: loadModels[i].position
+              .clone()
+              .applyAxisAngle(new T.Vector3(0, 1, 0), m.angle)
+              .add(new T.Vector3(m.x, 0.08, m.z)),
             mineral,
           }),
         );
@@ -479,6 +589,46 @@ export const mount: Mount = async (host, id, ui) => {
         });
       }
     }
+    const cutting =
+      contactIndex >= 0 && m.rocks[contactIndex].readyAt <= m.time;
+    const hard = cutting && m.rocks[contactIndex].kind === "crystal";
+    const bite = cutting
+      ? Math.pow(Math.max(0, Math.sin(m.time * (m.power ? 31 : 16))), 3)
+      : 0;
+    const rpmTarget = m.power
+      ? cutting
+        ? 19 + 4 * bite
+        : 28
+      : hard
+        ? 2.1 + 3.5 * bite
+        : cutting
+          ? 8.4 + 2 * bite
+          : 16;
+    spindleSpeed = T.MathUtils.damp(
+      spindleSpeed,
+      rpmTarget,
+      cutting ? 17 : 10,
+      dt,
+    );
+    shaftFeed = T.MathUtils.damp(
+      shaftFeed,
+      cutting
+        ? m.power
+          ? 0.085 + 0.055 * bite
+          : hard
+            ? -0.09 + 0.035 * bite
+            : -0.035 + 0.031 * bite
+        : 0,
+      22,
+      dt,
+    );
+    shake = T.MathUtils.damp(
+      shake,
+      cutting ? (hard && !m.power ? 1 : 0.52) : 0,
+      21,
+      dt,
+    );
+    drillAngle += spindleSpeed * dt;
     for (let i = chips.length - 1; i >= 0; i--) {
       chips[i].age += dt;
       if (chips[i].age > chips[i].life) chips.splice(i, 1);
@@ -490,48 +640,60 @@ export const mount: Mount = async (host, id, ui) => {
     }
     refresh();
   }
-  function draw() {
+  function draw(alpha = 0) {
+    const sub = Math.min(Math.max(alpha, 0), 1) / 60;
+    sampleMinePose(m, axis, sub, pose);
+    const time = m.time + sub;
     truck.position.set(
-      m.x,
-      0.085 + Math.sin(m.time * 40) * impact * 0.047,
-      m.z,
+      pose.x,
+      0.085 + Math.sin(time * 38) * (impact * 0.048 + shake * 0.012),
+      pose.z,
     );
-    truck.rotation.y = m.angle;
-    truckShade.position.set(m.x + 0.06, 0.105, m.z + 0.08);
-    truckShade.rotation.z = m.angle;
+    truck.rotation.set(
+      Math.sin(time * 31) * shake * 0.014,
+      pose.angle,
+      -bank,
+      "YXZ",
+    );
+    truckShade.position.set(pose.x + 0.075, 0.105, pose.z + 0.09);
+    truckShade.rotation.z = pose.angle;
     if (blade) {
       blade.visible = !m.power;
-      blade.rotation.z = drillAngle;
+      blade.rotation.z = drillAngle + spindleSpeed * sub;
+      blade.position.z = shaftZ + shaftFeed;
     }
     if (bladePlus) {
       bladePlus.visible = !!m.power;
-      bladePlus.rotation.z = drillAngle;
+      bladePlus.rotation.z = drillAngle + spindleSpeed * sub;
+      bladePlus.position.z = heavyShaftZ + shaftFeed;
     }
     wheels.forEach((w) => {
       if (w) {
         w.visible = !m.speed;
-        w.rotation.x = wheelAngle;
+        w.rotation.x = wheelAngle + wheelSpeed * sub;
       }
     });
     wheelsPlus.forEach((w) => {
       if (w) {
         w.visible = !!m.speed;
-        w.rotation.x = wheelAngle;
+        w.rotation.x = wheelAngle + wheelSpeed * sub;
       }
     });
     m.rocks.forEach((r, i) => {
-      const { model, shadow, crack } = rocks[i],
+      const { model, shadow, fracture } = rocks[i],
         available = r.readyAt <= m.time;
       model.visible = shadow.visible = available;
-      crack.visible = available && r.damage > 0.35;
+      fracture.show(available ? r.damage : 0);
       model.position.x =
-        r.x + (i === contactIndex ? Math.sin(m.time * 61) * 0.035 : 0);
+        r.x + (i === contactIndex ? Math.sin(time * 49) * touchNX * 0.024 : 0);
+      model.position.z =
+        r.z + (i === contactIndex ? Math.sin(time * 49) * touchNZ * 0.024 : 0);
       const grow =
         r.readyAt === 0
           ? 1
           : Math.min(1, 0.48 + Math.max(0, m.time - r.readyAt) * 2.1);
-      model.scale.setScalar(grow * (1 - 0.11 * r.damage));
-      model.rotation.z = i === contactIndex ? Math.cos(m.time * 46) * 0.025 : 0;
+      model.scale.setScalar(grow * (1 - 0.06 * r.damage));
+      model.rotation.z = i === contactIndex ? Math.cos(time * 46) * 0.021 : 0;
     });
     loadModels.forEach((bit, i) => {
       bit.visible =
@@ -545,18 +707,43 @@ export const mount: Mount = async (host, id, ui) => {
       const t = transfers[i];
       bit.visible = !!t && t.time <= m.time;
       if (!t || !bit.visible) return;
-      const p = Math.min(1, (m.time - t.time) / 0.48);
+      const p = Math.min(1, (time - t.time) / 0.48);
       const dest = t.kind === "sale" ? depot.position : truck.position;
+      const u = T.MathUtils.smootherstep(p, 0, 1),
+        sell = t.kind === "sale";
+      const local = loadModels[t.index].position,
+        c = Math.cos(pose.angle),
+        s = Math.sin(pose.angle);
+      const dx = sell ? dest.x + 0.21 : dest.x + c * local.x + s * local.z;
+      const dz = sell ? dest.z + 0.2 : dest.z - s * local.x + c * local.z;
       bit.position.set(
-        T.MathUtils.lerp(t.origin.x, dest.x, p),
-        0.53 + 0.8 * Math.sin(p * Math.PI),
-        T.MathUtils.lerp(t.origin.z, dest.z, p),
+        T.MathUtils.lerp(t.origin.x, dx, u),
+        T.MathUtils.lerp(t.origin.y, sell ? 0.34 : local.y + 0.085, u) +
+          (sell ? 1.2 : 0.81) * Math.sin(p * Math.PI),
+        T.MathUtils.lerp(t.origin.z, dz, u),
       );
       bit.rotation.set(0.6 + p * 3, p * 5, p * 3);
-      const coin = t.kind === "sale" && p > 0.4;
+      const coin = sell && p > 0.45;
+      bit.scale.setScalar(
+        coin ? 1 + 0.37 * Math.sin((Math.PI * (p - 0.45)) / 0.55) : 1,
+      );
       bit.geometry = coin ? coinGeo : bitGeo;
       bit.material = coin ? oreBits.coin : oreBits[t.mineral];
     });
+    const receiptAge = time - soldAt;
+    if (receiptAge >= 1.05) receipt.style.display = "none";
+    else if (receiptAge >= 0) {
+      screenPoint
+        .set(depot.position.x, 1.9 + receiptAge * 0.48, depot.position.z)
+        .project(camera);
+      receipt.style.left = (screenPoint.x + 1) * 50 + "%";
+      receipt.style.top = (1 - screenPoint.y) * 50 + "%";
+      receipt.style.transform =
+        "translate(-50%,-50%) scale(" +
+        (1 + Math.sin(Math.min(1, receiptAge * 3.4) * Math.PI) * 0.18) +
+        ")";
+      receipt.style.opacity = String(Math.min(1, (1.05 - receiptAge) * 4));
+    }
     chipMesh.count = chips.length;
     chips.forEach((c, i) => {
       dummy.position.set(
@@ -578,12 +765,20 @@ export const mount: Mount = async (host, id, ui) => {
     step,
     draw,
     cancel,
+    quality: quality.sample,
     reset() {
       cancel();
       m = newMine(id);
       transfers = [];
       chips.length = 0;
       impact = drillAngle = wheelAngle = lastParticle = lastMotor = 0;
+      spindleSpeed = 14;
+      shaftFeed = bank = wheelSpeed = shake = 0;
+      soldAt = -10;
+      receipt.style.display = "none";
+      rocks.forEach((r) => {
+        r.marked = false;
+      });
       contactIndex = -1;
       seed = 7;
       messageUntil = 0;
@@ -602,6 +797,9 @@ export const mount: Mount = async (host, id, ui) => {
       canvas.removeEventListener("pointercancel", up);
       canvas.removeEventListener("lostpointercapture", up);
       freeYard();
+      quality.dispose();
+      freeTool();
+      freeHeavyTool();
       shadeTex.dispose();
       shadeMat.dispose();
       shadeGeo.dispose();
@@ -610,8 +808,7 @@ export const mount: Mount = async (host, id, ui) => {
       chipMesh.dispose();
       bitGeo.dispose();
       coinGeo.dispose();
-      crackGeo.dispose();
-      crackMat.dispose();
+      rocks.forEach((r) => r.fracture.dispose());
       Object.values(oreBits).forEach((mat) => mat.dispose());
       mineralPrism.dispose();
       mineralTip.dispose();
@@ -621,6 +818,7 @@ export const mount: Mount = async (host, id, ui) => {
       renderer.forceContextLoss();
       canvas.remove();
       joystick.remove();
+      receipt.remove();
     },
   };
 };

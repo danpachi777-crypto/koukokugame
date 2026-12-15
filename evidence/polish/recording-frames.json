@@ -1,0 +1,37 @@
+{
+  "D01-after.webm": {
+    "videoFrames": 1257,
+    "seconds": 45.39,
+    "meanFps": 27.67
+  },
+  "D01-before.webm": {
+    "videoFrames": 1112,
+    "seconds": 45.304,
+    "meanFps": 24.52
+  },
+  "G01-after.webm": {
+    "videoFrames": 375,
+    "seconds": 15.06,
+    "meanFps": 24.83
+  },
+  "G01-before.webm": {
+    "videoFrames": 212,
+    "seconds": 15.482,
+    "meanFps": 13.63
+  },
+  "P01-tab-audio.webm": {
+    "videoFrames": 46,
+    "seconds": 7.24,
+    "meanFps": 6.22
+  },
+  "S01-polish.webm": {
+    "videoFrames": 12,
+    "seconds": 5.259,
+    "meanFps": 2.09
+  },
+  "T01-tab-audio.webm": {
+    "videoFrames": 197,
+    "seconds": 9.296,
+    "meanFps": 21.08
+  }
+}

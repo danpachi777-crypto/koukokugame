@@ -52,6 +52,30 @@ export function solveTower(rooms) {
   return { wins, losses };
 }
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  // T04 rewards keeping right. Repeating that gesture in T05 leaves
+  // the player below the summit threshold after the third fight.
+  for (const [id, expectedWin] of [
+    ["T04", true],
+    ["T05", false],
+  ]) {
+    const rooms = towerStages[id];
+    let at = 0,
+      power = rooms[0].value;
+    while (rooms[at].next.length) {
+      const next = rooms[at].next.reduce((a, b) =>
+        rooms[a].x > rooms[b].x ? a : b,
+      );
+      if (power <= rooms[next].value) break;
+      power += rooms[next].value;
+      at = next;
+    }
+    assert.equal(
+      rooms[at].next.length === 0,
+      expectedWin,
+      id + " all-right route",
+    );
+  }
+  assert.equal(towerStages.T05.filter((r) => r.y === 217).length, 3);
   let greedyTraps = 0;
   for (let n = 1; n <= 30; n++) {
     const suffix = String(n).padStart(2, "0"),

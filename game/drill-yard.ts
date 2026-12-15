@@ -32,7 +32,55 @@ export function buildYard(scene: T.Scene) {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  const grit = ["#9e8066", "#bca182", "#8f7660"];
+  // A baked survey of the cut rock keeps the strata continuous across a single floor draw.
+  const earth = document.createElement("canvas");
+  earth.width = 512;
+  earth.height = 768;
+  const ec = earth.getContext("2d")!;
+  const soil = ec.createLinearGradient(0, 0, 440, 740);
+  soil.addColorStop(0, "#716153");
+  soil.addColorStop(0.57, "#947959");
+  soil.addColorStop(1, "#746956");
+  ec.fillStyle = soil;
+  ec.fillRect(0, 0, 512, 768);
+  for (let j = 0; j < 6; j++) {
+    const x = j % 2 ? 510 : 2,
+      y = j * 172 - 66;
+    const stain = ec.createRadialGradient(x, y, 10, x, y, 150);
+    stain.addColorStop(0, "#4f555651");
+    stain.addColorStop(1, "#9e907a00");
+    ec.fillStyle = stain;
+    ec.fillRect(x - 150, y - 150, 300, 300);
+    for (let k = 0; k < 5; k++) {
+      ec.beginPath();
+      for (let t = -32; t <= 550; t += 5) {
+        const yy =
+          y +
+          k * 6 +
+          Math.sin(t / 90 + j) * 22 +
+          Math.sin(t / 39 + j + k * 0.11) * 9 +
+          t * (j % 2 ? 0.05 : -0.12);
+        if (t === -32) ec.moveTo(t, yy);
+        else ec.lineTo(t, yy);
+      }
+      ec.lineWidth = k === 2 ? 3 : 1;
+      ec.strokeStyle = k % 2 ? "#dfbd8730" : "#493d342b";
+      ec.stroke();
+    }
+  }
+  for (let i = 0; i < 8500; i++) {
+    ec.fillStyle = i % 3 ? "rgba(39,34,31,.09)" : "rgba(230,211,164,.15)";
+    ec.fillRect(rand() * 512, rand() * 768, 1 + rand() * 2, 1 + rand() * 1.3);
+  }
+  const dirtTex = new T.CanvasTexture(earth);
+  dirtTex.colorSpace = T.SRGBColorSpace;
+  const dirtMat = new T.MeshStandardMaterial({ map: dirtTex, roughness: 0.95 });
+  const dirtGeo = new T.PlaneGeometry(8.52, 12.69);
+  const dirt = new T.Mesh(dirtGeo, dirtMat);
+  dirt.rotation.x = -Math.PI / 2;
+  dirt.position.y = 0.009;
+  scene.add(dirt);
+  const grit = ["#8b7562", "#a98d71", "#7a6d5e"];
   for (let i = 0; i < 155; i++) {
     const x = (rand() - 0.5) * 8.15,
       z = (rand() - 0.5) * 12.25;
@@ -110,6 +158,7 @@ export function buildYard(scene: T.Scene) {
     );
   const geometry = new T.BoxGeometry(1, 1, 1);
   const materials: T.Material[] = [];
+  const instanced: T.InstancedMesh[] = [];
   for (const [color, matrices] of batches) {
     const material = new T.MeshStandardMaterial({
       color,
@@ -121,6 +170,7 @@ export function buildYard(scene: T.Scene) {
     matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
     mesh.receiveShadow = true;
     scene.add(mesh);
+    instanced.push(mesh);
   }
   // Canvas lettering stays an actual sign in the scene.
   const canvas = document.createElement("canvas");
@@ -145,6 +195,10 @@ export function buildYard(scene: T.Scene) {
   sign.rotation.x = -0.3;
   scene.add(sign);
   return () => {
+    dirtMat.dispose();
+    dirtTex.dispose();
+    dirtGeo.dispose();
+    instanced.forEach((mesh) => mesh.dispose());
     geometry.dispose();
     materials.forEach((m) => m.dispose());
     signGeo.dispose();

@@ -2,13 +2,52 @@ import assert from "node:assert/strict";
 import {
   newMine,
   tickMine,
+  sampleMinePose,
   purchase,
   mineSettings as s,
 } from "../game/drill-rules.ts";
 
 const idle = { x: 0, z: 0 };
+const reversal = newMine("D01"),
+  preview = { x: 0, z: 0, angle: 0 };
+tickMine(reversal, { x: 1, z: 0 }, 1 / 60);
+sampleMinePose(reversal, { x: -1, z: 0 }, 1 / 120, preview);
+assert.ok(
+  preview.x < reversal.x,
+  "the next drawn subframe follows a reversed stick",
+);
+assert.equal(reversal.bag.length, 0);
+const baseX = reversal.x;
+tickMine(reversal, { x: -1, z: 0 }, 1 / 60);
+assert.ok(Math.abs((reversal.x + baseX) / 2 - preview.x) < 1e-8);
+const collar = newMine("D01"),
+  seam = collar.rocks[0];
+seam.kind="crystal";
+for (let i = 0; i < 70; i++) tickMine(collar, { x: 0, z: -1 }, 1 / 60);
+assert.ok(
+  seam.damage > 0 && collar.z - seam.z > 1.4,
+  "the nose cuts without burying the cab",
+);
 // The sale is eligible on the final simulation instant, and can be committed only once.
 const atClose = newMine("D01");
+const dockCut = newMine("D01");
+dockCut.rocks = [
+  {
+    x: dockCut.x,
+    z: dockCut.z - s.drillReach,
+    kind: "copper",
+    damage: 0.999,
+    readyAt: 0,
+  },
+];
+const dockEvents = tickMine(dockCut, idle, 1 / 60);
+assert.deepEqual(
+  dockEvents.map((e) => e.kind),
+  ["contact", "break", "sale"],
+);
+assert.equal(dockEvents[1].slot, 0);
+assert.equal(dockCut.bag.length, 0);
+assert.equal(dockCut.money, 10);
 atClose.time = 45 - 1 / 60;
 atClose.bag = ["crystal", "copper"];
 const last = tickMine(atClose, idle, 1 / 60);
